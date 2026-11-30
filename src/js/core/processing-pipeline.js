@@ -11,6 +11,7 @@ import { buildGaussianInkInterpolator } from '../data/lab-gaussian-legacy.js';
 import { captureMake256Step } from '../debug/debug-make256.js';
 import { CurveSimplification, normalizeSmoothingAlgorithm } from '../data/curve-simplification.js';
 import { isLabLinearizationData, processLabLegacy } from '../data/lab-legacy-bypass.js';
+import { CORRECTION_METHODS } from './correction-method.js';
 import { AUTO_LIMIT_CONFIG } from './auto-limit-config.js';
 import { setChannelAutoLimitMeta, clearChannelAutoLimitMeta } from './auto-limit-state.js';
 import { registerDebugNamespace } from '../utils/debug-registry.js';
@@ -4603,8 +4604,14 @@ export function applyGlobalLinearizationStep(values, options = {}) {
             ? normalizedEntry.previewSmoothingPercent
             : 0);
 
-    let baselineValues = null;
-    if (typeof LinearizationState?.getGlobalBaselineCurves === 'function') {
+    // Simple Scaling leaves the stored curve uncorrected, so `values` is the uncorrected side of the gain blend,
+    // already at the channel's limit. The baseline snapshot predates limit and scale edits and would exceed it.
+    const storedUncorrected = isLabLinearizationData(globalData)
+        && getLoadedQuadData()?.correctionMethod === CORRECTION_METHODS.SIMPLE_SCALING;
+    let baselineValues = storedUncorrected && Array.isArray(values) && values.length
+        ? values.slice()
+        : null;
+    if (!baselineValues && typeof LinearizationState?.getGlobalBaselineCurves === 'function') {
         try {
             const baselineCurves = LinearizationState.getGlobalBaselineCurves();
             if (baselineCurves && Array.isArray(baselineCurves[channelName])) {

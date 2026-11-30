@@ -142,11 +142,7 @@ Scope: This license applies to this HTML file (quadgen.html) only.
 <div aria-hidden="true" class="chart-zoom-divider"></div>
 <button class="chart-zoom-btn" id="chartZoomInBtn" title="Zoom in (magnify ink range)" type="button">+</button>
 </div>
-<div id="statusContainer" class="absolute top-1 right-4 z-10 max-w-xs" style="display: none;" data-status-container>
-  <div class="bg-gray-50 rounded-lg px-3 py-2 text-center flex items-center justify-center" style="min-height: 2.5rem;">
-    <span id="status" class="text-xs text-gray-600 font-medium transition-opacity duration-500 ease-in-out">&nbsp;</span>
-  </div>
-</div>
+<div aria-live="polite" class="absolute top-1 right-4 z-10 max-w-xs pointer-events-none" id="statusContainer" role="status"></div>
 <div class="absolute top-1 left-4 z-10">
   <span id="sessionStatus" class="text-xs text-gray-500">&nbsp;</span>
 </div>

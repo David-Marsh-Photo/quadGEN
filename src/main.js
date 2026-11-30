@@ -199,6 +199,9 @@ import {
     getCurrentScale
 } from './js/core/scaling-utils.js';
 
+// Import Status Display
+import { initializeStatusDisplay } from './js/ui/status-display.js';
+
 // Import Status Messages
 import {
     StatusMessages,
@@ -785,6 +788,7 @@ function initializeApplication() {
     initializeTabs();
     initChartDivider();
     initPanelDivider();
+    initializeStatusDisplay();
     initializeEventHandlers();
     initializeAutoLimitHandlers();
     initializeManualLstar();

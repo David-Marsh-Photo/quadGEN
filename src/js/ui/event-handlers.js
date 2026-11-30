@@ -1844,11 +1844,6 @@ function refreshLinearizationDataForNormalization() {
             }
         }
     }
-
-    const isDensity = mode === LAB_NORMALIZATION_MODES.DENSITY;
-    const modeLabel = isDensity ? 'log-density (optical)' : 'perceptual L*';
-    const extraNote = isDensity ? ' — .quad exports note optical-density mode.' : '';
-    showStatus(`Linearization normalization set to ${modeLabel}${extraNote}`);
 }
 
 const scheduleNormalizationRefresh = debounce(() => {
@@ -2078,6 +2073,11 @@ function initializeLabNormalizationHandlers() {
     unsubscribeLabNormalizationMode = subscribeLabNormalizationMode((mode) => {
         syncLabNormalizationCheckboxes(mode);
         refreshLinearizationDataForNormalization();
+
+        const isDensity = mode === LAB_NORMALIZATION_MODES.DENSITY;
+        const modeLabel = isDensity ? 'log-density (optical)' : 'perceptual L*';
+        const extraNote = isDensity ? ' — .quad exports note optical-density mode.' : '';
+        showStatus(`Linearization normalization set to ${modeLabel}${extraNote}`);
     });
 
     if (unsubscribeLabSmoothingPercent) {
@@ -2457,7 +2457,7 @@ function initializeScaleHandlers() {
             console.log(`🔍 [SCALE DEBUG] Executing immediate scaling (${parsed})`);
             scalingCoordinator
                 .scale(parsed)
-                .then(() => refreshEffectiveInkDisplays())
+                .then(() => refreshInkLimitDisplays())
                 .catch(handleScaleError);
         } else {
             console.log(`🔍 [SCALE DEBUG] Setting up debounced scaling for:`, parsed);
@@ -2465,7 +2465,7 @@ function initializeScaleHandlers() {
                 console.log(`🔍 [SCALE DEBUG] Executing debounced scaling (${parsed})`);
                 scalingCoordinator
                     .scale(parsed)
-                    .then(() => refreshEffectiveInkDisplays())
+                    .then(() => refreshInkLimitDisplays())
                     .catch(handleScaleError);
             }, 100);
             console.log(`🔍 [SCALE DEBUG] Debounce timeout set:`, scaleDebounceTimeout);
@@ -2771,7 +2771,9 @@ function resolvePendingCommitHold(input, computedValue, tolerance = 0.5) {
     return { hold: true, value: pendingValue };
 }
 
-function refreshEffectiveInkDisplays() {
+// Shows each channel's limits. It must not write curves: the loaded curves stay uncorrected and rendering
+// applies the correction, so storing rendered values here would apply it again on every edit.
+function refreshInkLimitDisplays() {
     if (!elements.rows) return;
 
     if (typeof isSmartPointDragActive === 'function' && isSmartPointDragActive()) {
@@ -2779,7 +2781,6 @@ function refreshEffectiveInkDisplays() {
     }
 
     const rows = elements.rows.querySelectorAll('tr.channel-row[data-channel]');
-    const activeElement = typeof document !== 'undefined' ? document.activeElement : null;
     rows.forEach((row) => {
         const channelName = row.getAttribute('data-channel');
         if (!channelName) return;
@@ -2799,115 +2800,41 @@ function refreshEffectiveInkDisplays() {
         const basePercent = getBasePercentFromInput(percentInput);
         const baseEnd = getBaseEndFromInput(endInput);
 
-        if (baseEnd <= 0 || basePercent <= 0) {
-            const clampedPercent = InputValidator.clampPercent(basePercent);
-            const clampedEnd = InputValidator.clampEnd(baseEnd);
+        const clampedEnd = InputValidator.clampEnd(baseEnd);
+        const clampedPercent = clampedEnd > 0 && basePercent > 0
+            ? InputValidator.computePercentFromEnd(clampedEnd)
+            : InputValidator.clampPercent(basePercent);
 
-            const percentDecision = resolvePendingCommitHold(percentInput, clampedPercent, 0.01);
-            const endDecision = resolvePendingCommitHold(endInput, clampedEnd, 0.25);
+        const percentDecision = resolvePendingCommitHold(percentInput, clampedPercent, 0.01);
+        const endDecision = resolvePendingCommitHold(endInput, clampedEnd, 0.25);
 
-            const percentForState = Number.isFinite(percentDecision.value)
-                ? percentDecision.value
-                : clampedPercent;
-            const endForState = Number.isFinite(endDecision.value)
-                ? endDecision.value
-                : clampedEnd;
+        const percentForState = Number.isFinite(percentDecision.value)
+            ? percentDecision.value
+            : clampedPercent;
+        const endForState = Number.isFinite(endDecision.value)
+            ? endDecision.value
+            : clampedEnd;
 
-            if (!percentActive && !percentDecision.hold) {
-                percentInput.value = formatPercentDisplay(percentForState);
-            }
-            if (!endActive && !endDecision.hold) {
-                endInput.value = String(Math.round(endForState));
-            }
-            setBasePercentOnInput(percentInput, percentForState);
-            setBaseEndOnInput(endInput, endForState);
-            return;
+        if (!percentDecision.hold) {
+            percentInput.value = formatPercentDisplay(percentForState);
         }
+        if (!endDecision.hold) {
+            endInput.value = String(Math.round(endForState));
+        }
+        setBasePercentOnInput(percentInput, percentForState);
+        setBaseEndOnInput(endInput, endForState);
 
+        // Keep stored limits in step, so a later load does not record the rounding as an edit.
         try {
-            const curveValues = make256(baseEnd, channelName, true);
-            const peakValue = Math.max(...curveValues);
-            const effectiveEnd = InputValidator.clampEnd(Math.round(peakValue));
-            const effectivePercent = InputValidator.computePercentFromEnd(effectiveEnd);
-
-            const percentDecision = resolvePendingCommitHold(percentInput, effectivePercent, 0.01);
-            const endDecision = resolvePendingCommitHold(endInput, effectiveEnd, 0.25);
-
-            const percentForState = Number.isFinite(percentDecision.value)
-                ? percentDecision.value
-                : effectivePercent;
-            const endForState = Number.isFinite(endDecision.value)
-                ? endDecision.value
-                : effectiveEnd;
-
-            if (!percentActive && !percentDecision.hold) {
-                percentInput.value = formatPercentDisplay(percentForState);
-            }
-            if (!endActive && !endDecision.hold) {
-                endInput.value = String(Math.round(endForState));
-            }
-
-            setBasePercentOnInput(percentInput, percentForState);
-            setBaseEndOnInput(endInput, endForState);
-
-            try {
-                const loadedData = ensureLoadedQuadData(() => ({ curves: {}, baselineEnd: {}, sources: {}, keyPoints: {}, keyPointsMeta: {}, rebasedCurves: {}, rebasedSources: {} }));
-                if (loadedData) {
-                    const originalCurve = Array.isArray(curveValues) ? curveValues.slice() : [];
-                    let normalizedCurve = originalCurve.slice();
-                    if (endDecision.hold && Array.isArray(normalizedCurve) && normalizedCurve.length) {
-                        const currentMax = Math.max(...normalizedCurve);
-                        const targetMax = Number.isFinite(endForState) ? endForState : currentMax;
-                        if (currentMax > 0 && Number.isFinite(targetMax) && targetMax >= 0 && Math.abs(currentMax - targetMax) > 0.25) {
-                            const scaleRatio = targetMax / currentMax;
-                            normalizedCurve = normalizedCurve.map((value) => {
-                                if (!Number.isFinite(value)) return 0;
-                                const scaled = value * scaleRatio;
-                                return Math.max(0, Math.min(TOTAL, Math.round(scaled)));
-                            });
-                        }
-                    }
-
-                    loadedData.curves = loadedData.curves || {};
-                    loadedData.curves[channelName] = normalizedCurve;
-
-                    loadedData.baselineEnd = loadedData.baselineEnd || {};
-                    loadedData.baselineEnd[channelName] = endForState;
-
-                    loadedData.rebasedCurves = loadedData.rebasedCurves || {};
-                    loadedData.rebasedCurves[channelName] = Array.isArray(normalizedCurve) ? normalizedCurve.slice() : [];
-
-                    loadedData.rebasedSources = loadedData.rebasedSources || {};
-                    if (!Array.isArray(loadedData.rebasedSources[channelName]) || !loadedData.rebasedSources[channelName].length) {
-                        loadedData.rebasedSources[channelName] = Array.isArray(normalizedCurve) ? normalizedCurve.slice() : [];
-                    }
-                }
-            } catch (stateErr) {
-                if (typeof DEBUG_LOGS !== 'undefined' && DEBUG_LOGS) {
-                    console.warn('[INK DISPLAY] Unable to update loadedData baselines for', channelName, stateErr);
-                }
-            }
-
-            if (typeof getStateManager === 'function') {
-            try {
-                const manager = getStateManager();
-                const options = { skipHistory: true, allowDuringRestore: true };
-                manager.setChannelValue(channelName, 'percentage', Number(percentForState), options);
-                manager.setChannelValue(channelName, 'endValue', Math.round(endForState), options);
-                manager.setChannelEnabled(channelName, endForState > 0, options);
-            } catch (err) {
-                if (typeof DEBUG_LOGS !== 'undefined' && DEBUG_LOGS) {
-                    console.warn('[INK DISPLAY] Failed to sync state for', channelName, err);
-                }
-            }
-            }
+            const manager = getStateManager();
+            const options = { skipHistory: true, allowDuringRestore: true };
+            manager.setChannelValue(channelName, 'percentage', Number(percentForState), options);
+            manager.setChannelValue(channelName, 'endValue', Math.round(endForState), options);
+            manager.setChannelEnabled(channelName, endForState > 0, options);
         } catch (err) {
-            if (typeof DEBUG_LOGS !== 'undefined' && DEBUG_LOGS) {
-                console.warn('[INK DISPLAY] Failed to compute effective ink for', channelName, err);
-            }
+            console.warn('[INK DISPLAY] Failed to sync state for', channelName, err);
         }
     });
-
 }
 
 function rebaseChannelsToCorrectedCurves(channelNames = [], options = {}) {
@@ -4198,7 +4125,7 @@ function handlePercentInput(input, options = {}) {
             });
     }
 
-    refreshEffectiveInkDisplays();
+    refreshInkLimitDisplays();
 
     // Trigger preview update and chart update
     if (typeof debouncedPreviewUpdate !== 'undefined') {
@@ -4439,7 +4366,7 @@ function handleEndInput(input, options = {}) {
             });
     }
 
-    refreshEffectiveInkDisplays();
+    refreshInkLimitDisplays();
 
     // Trigger preview update and chart update
     if (typeof debouncedPreviewUpdate !== 'undefined') {

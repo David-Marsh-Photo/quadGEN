@@ -2771,8 +2771,8 @@ function populateChannelSelect() {
     const nextOrdinal = changed ? 1 : prevOrdinal;
     setEditSelectionState(desired, nextOrdinal, { skipHistory: !changed });
 
-    // Ensure Smart key points exist for the selected channel
-    if (desired) {
+    // Only Edit Mode may turn a channel into a Smart curve; this list also refreshes on ink-limit edits.
+    if (desired && isEditModeEnabled()) {
         ensureSmartKeyPointsForChannel(desired);
     }
 

@@ -20,6 +20,7 @@ import { getHistoryManager, syncGlobalHistoryState } from '../core/history-manag
 import { reapplyCurrentGlobalScale } from '../core/scaling-utils.js';
 import { clearSmartStateForMeasurement, dropPrintBlackSource, restoreOriginalCurvesForGlobalReplacement, setLimitsEdited } from './event-handlers.js';
 import { loadMeasurementOutsideEditMode } from './edit-mode.js';
+import { CORRECTION_METHODS } from '../core/correction-method.js';
 import { createDialogFocusController } from './dialog-focus.js';
 import {
   lstarToHex,
@@ -397,6 +398,9 @@ function applyManualLinearizationState(validation, normalizationMode, correction
   dropPrintBlackSource();
   restoreOriginalCurvesForGlobalReplacement();
   clearSmartStateForMeasurement();
+  // The stored curves stay uncorrected, as Simple Scaling leaves them.
+  const measuredQuad = getLoadedQuadData?.();
+  if (measuredQuad) measuredQuad.correctionMethod = CORRECTION_METHODS.SIMPLE_SCALING;
   reapplyCurrentGlobalScale({ skipHistory: true, reason: 'manualLstarApply' });
 
   try {

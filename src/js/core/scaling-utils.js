@@ -280,7 +280,8 @@ export function scaleChannelEndsByPercent(percent, options = {}) {
 
             return {
                 success: true,
-                message: `Scale unchanged — ${direction}.`,
+                // Committing the same value again (Enter, then blur) is not news.
+                message: Math.abs(appliedPercent - previousPercent) < 1e-6 ? '' : `Scale unchanged — ${direction}.`,
                 details: { scalePercent: scaleAllPercent }
             };
         }

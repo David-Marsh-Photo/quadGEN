@@ -1631,3 +1631,18 @@ textarea {
     }
 
 @tailwind utilities source(none);
+
+/* Status messages over the chart (status-display.js) */
+.status-line {
+  margin: 0 0 4px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  font-size: 12px;
+  line-height: 1.35;
+  background: rgba(31, 41, 55, 0.92);
+  color: #f9fafb;
+}
+.status-line.is-error {
+  background: rgba(153, 27, 27, 0.95);
+  color: #fff;
+}
