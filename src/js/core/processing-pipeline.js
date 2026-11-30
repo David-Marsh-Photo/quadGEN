@@ -4606,8 +4606,7 @@ export function applyGlobalLinearizationStep(values, options = {}) {
 
     // Simple Scaling leaves the stored curve uncorrected, so `values` is the uncorrected side of the gain blend,
     // already at the channel's limit. The baseline snapshot predates limit and scale edits and would exceed it.
-    const storedUncorrected = isLabLinearizationData(globalData)
-        && getLoadedQuadData()?.correctionMethod === CORRECTION_METHODS.SIMPLE_SCALING;
+    const storedUncorrected = getLoadedQuadData()?.correctionMethod === CORRECTION_METHODS.SIMPLE_SCALING;
     let baselineValues = storedUncorrected && Array.isArray(values) && values.length
         ? values.slice()
         : null;

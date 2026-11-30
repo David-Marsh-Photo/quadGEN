@@ -3059,7 +3059,9 @@ function rebaseChannelsToCorrectedCurves(channelNames = [], options = {}) {
 
     loadedData.plotBaseCurves = {};
     const pendingEntries = [];
-    const applyGlobalDuringRebase = !useSimpleScaling && !isPerChannelSource;
+    // Only the composite solver stores corrected curves. Every other global correction (LAB, manual, cube, ACV)
+    // leaves the stored curve uncorrected and is applied once when the curve is rendered or exported.
+    const applyGlobalDuringRebase = compositeSessionActive;
 
     channelContexts.forEach((ctx) => {
         const preferOriginalBaseline = useOriginalBaseline && Array.isArray(loadedData?.originalCurves?.[ctx.channelName]);
@@ -3090,13 +3092,13 @@ function rebaseChannelsToCorrectedCurves(channelNames = [], options = {}) {
         return;
     }
 
-    if (useSimpleScaling && compositeEligible && Array.isArray(globalData?.originalData)) {
+    if (!isPerChannelSource && !compositeSessionActive && LinearizationState.isGlobalEnabled?.()) {
         try {
             const correctedCurves = {};
             pendingEntries.forEach((entry) => {
                 // The loaded curve stays the baseline (entry.curve is left as is).
-                // Rendering and export apply the measurement correction once via make256.
-                // Generate LAB-corrected curves here for 100% correction gain blending.
+                // Rendering and export apply the correction once via make256.
+                // Generate corrected curves here for 100% correction gain blending.
                 const labCorrected = make256(entry.currentEnd, entry.channelName, true, undefined);
                 correctedCurves[entry.channelName] = Array.isArray(labCorrected) ? labCorrected.slice() : entry.curve.slice();
             });
@@ -3117,10 +3119,10 @@ function rebaseChannelsToCorrectedCurves(channelNames = [], options = {}) {
         } catch (simpleErr) {
             console.warn('[SimpleScaling] Failed to capture corrected curves:', simpleErr);
         }
-    } else if (simpleScalingPreferred && hasLabMeasurement) {
-        loadedData.correctionMethod = CORRECTION_METHODS.SIMPLE_SCALING;
     } else if (!isPerChannelSource) {
-        loadedData.correctionMethod = CORRECTION_METHODS.DENSITY_SOLVER;
+        loadedData.correctionMethod = compositeSessionActive
+            ? CORRECTION_METHODS.DENSITY_SOLVER
+            : CORRECTION_METHODS.SIMPLE_SCALING;
         if (loadedData.simpleScalingSummary) {
             delete loadedData.simpleScalingSummary;
         }
@@ -3316,7 +3318,8 @@ function rebaseChannelsToCorrectedCurves(channelNames = [], options = {}) {
         }
     });
 
-    if (isPerChannelSource && hasLabMeasurement && compositeEligible && LinearizationState) {
+    if (isPerChannelSource && LinearizationState.isGlobalEnabled?.()
+        && loadedData.correctionMethod === CORRECTION_METHODS.SIMPLE_SCALING) {
         try {
             const baselineMap = LinearizationState.getGlobalBaselineCurves?.() || {};
             const correctedSource = LinearizationState.globalCorrectedCurvesBase || LinearizationState.getGlobalCorrectedCurves?.() || {};
@@ -4824,16 +4827,13 @@ function initializeFileHandlers() {
                 : getLabSmoothingPercent();
             let usedSnapshot = false;
 
-            const activeMethod = getAppState?.()?.correctionMethod || getCorrectionMethod();
-            const isSimpleLabMode = activeMethod === CORRECTION_METHODS.SIMPLE_SCALING
-                && currentGlobalData
-                && isLabLinearizationData(currentGlobalData);
+            const storedUncorrected = getLoadedQuadData?.()?.correctionMethod === CORRECTION_METHODS.SIMPLE_SCALING;
 
             if (channels.length) {
-                if (isSimpleLabMode) {
+                if (storedUncorrected) {
                     if (applied) {
                         if (correctedSnapshot) {
-                            // Keep loadedData.curves as baseline; make256 applies the LAB LUT once during rendering/export.
+                            // Keep loadedData.curves as baseline; make256 applies the correction once during rendering/export.
                             usedSnapshot = true;
                         }
                     } else if (baselineSnapshot) {
@@ -4864,7 +4864,7 @@ function initializeFileHandlers() {
                         globalAppliedState: applied,
                         skipScaleBaselineUpdate: true
                     });
-                } else if (applied && !isSimpleLabMode && typeof LinearizationState.setGlobalCorrectedCurves === 'function') {
+                } else if (applied && !storedUncorrected && typeof LinearizationState.setGlobalCorrectedCurves === 'function') {
                     try {
                         const loadedData = getLoadedQuadData?.();
                         if (loadedData?.curves) {

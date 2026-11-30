@@ -2125,17 +2125,24 @@ export function reinitializeChannelSmartCurves(channelName, options = {}) {
                 } catch (error) {
                     console.warn(`[EDIT MODE] getSmoothingControlPoints failed for ${channelName}:`, error);
                 }
-            } else if (globalEntry && globalEntry.format === 'ACV' &&
-                       Array.isArray(globalEntry.controlPointsTransformed) &&
-                       globalEntry.controlPointsTransformed.length >= 2 &&
-                       globalEntry.controlPointsTransformed.length <= DIRECT_SEED_MAX_POINTS) {
-
-                console.log(`[EDIT MODE] 🎯 Direct seeding ${channelName} from ${globalEntry.controlPointsTransformed.length} global ACV anchor points`);
-
-                keyPoints = globalEntry.controlPointsTransformed.map(point => ({
-                    input: point.input,
-                    output: point.output
-                }));
+            } else if (globalEntry) {
+                // A LUT or ACV corrects the loaded quad, so its points must follow the corrected curve too.
+                const curveValues = sampleLinearizedCurve(channelName, endValue, true);
+                if (curveValues && curveValues.length === 256) {
+                    keyPoints = extractAdaptiveKeyPointsFromValues(Array.from(curveValues), {
+                        maxErrorPercent: 0.1,
+                        maxPoints: 42,
+                        scaleMax: endValue > 0 ? endValue : 65535
+                    });
+                    keyPointsAreRelative = true;
+                    seedMeta = {
+                        measurementSeed: {
+                            scope: 'global',
+                            format: globalFormat,
+                            count: Array.isArray(globalEntry.samples) ? globalEntry.samples.length : 0
+                        }
+                    };
+                }
             }
         }
 

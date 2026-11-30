@@ -13,6 +13,7 @@ This changelog follows a concise, user-facing format. Engineering details live i
 - Contrast Intent is not changed while Smart points hold the correction, and a note under the menu says so. Set it before loading the measurement.
 
 ### Fixed
+- A global `.cube` or `.acv` correction is applied once. It had been stored in the curves and applied again on export, and loading one with Edit Mode on ignored the loaded quad. Correction Gain, ink limits and toggling now behave as they do for LAB, and a per-channel correction survives toggling the global one.
 - Changing an ink limit, or typing in the Global Scale field, no longer applies a loaded correction a second time. Only the edited channel changes, and no channel is turned into a Smart curve. Below 100% Correction Gain, channels no longer exceed their ink limit.
 - Status and error messages are shown again, over the top right of the chart. Errors stay longer and are not pushed out by routine messages.
 - The **Filmic (soft shoulder)** intent no longer turns a measurement correction into solid black.

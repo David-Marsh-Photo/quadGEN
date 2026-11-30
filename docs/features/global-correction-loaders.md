@@ -30,20 +30,20 @@
    - Resample the oriented data with a monotonic PCHIP interpolator so LUTs that rise smoothly in image space stay monotonic on quadGEN’s 0–100 printer ramps.
    - Provide smoothing control points when sample counts ≤25 (for Smart seeding).
    - Metadata notes LUT size, orientation, and anchoring flags; undo reverts overlay application.
-   - Baking a LUT into the baseline samples the correction once and caches the rebased curve so repeated redraws maintain the expected peak ink (e.g., 87 % for `negative.cube`).
+   - The loaded curves stay uncorrected. Rendering and export apply the LUT once (`make256`), so redraws, toggles, limit edits and gain never compound it. Guarded by `tests/e2e/global-lut-once.spec.ts`.
 
 3. **.acv Curves**
-   - Parse Photoshop curve anchors; when ≤25 anchors, seed Smart points directly; otherwise simplify plotted curve.
+   - Parse Photoshop curve anchors. A global ACV is applied like a global LUT, and Edit Mode seeds points fitted to the corrected curve, never the raw anchors, because the anchors do not include the loaded quad.
    - File can be global or per-channel; UI labels the source accordingly.
    - Printer-space orientation (single flip + invert) is applied inside the parser; downstream loaders treat the data as printer-space so curves like `midtone_lift.acv` lighten the ramp without double-flipping.
 
 4. **General UI Updates**
    - Chart overlays display as dimmed markers (no ordinal labels when Smart points exist).
    - Status toasts confirm load success; errors flagged with descriptive messages.
-   - After any correction is applied, `rebaseChannelsToCorrectedCurves` updates the channel table so the visible percent and End fields match the corrected maxima (`make256` peak) instead of the original `.quad` baseline. The stored baselines (`loadedQuadData.baselineEnd`) and rebased curves mirror those effective values for exports and undo.
+   - Loading a global correction does not change the channel table: percent and End stay the channel's limits. Only the composite solver (currently unavailable) stores corrected curves.
 
 5. **Global Baked State**
-   - When global data is rebased (e.g., `.cube`, LAB, manual table), the processing detail row switches to “Global (baked)” and records the originating filename/reason. This prevents the correction from double-applying on subsequent redraws and signals to operators that the baseline now includes the correction.
+   - A global correction is live until Edit Mode seeds Smart points from the corrected curve. The processing detail row then switches to “Global (baked)” and records the originating filename, and Smart channels skip the global step so it is not applied again.
    - History snapshots label the state transition (`CurveHistory.captureState('After: Load Global Linearization (rebased)')`) so undo returns to the pre-baked curves, including original ink limits.
 
 ## Edge Cases & Guards
