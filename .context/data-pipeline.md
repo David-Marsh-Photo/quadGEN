@@ -122,5 +122,6 @@ LAB imports record the current Print Intent as "measured: Positive/Negative".
 ## Direct-Seed Threshold
 
 `DIRECT_SEED_MAX_POINTS` (default: 25):
-- Sources with ≤ 25 points: seed directly into Smart key points
+- Per-channel sources with ≤ 25 points: seed directly into Smart key points
+- Global measurements: fit points to the corrected curve at any patch count
 - Above threshold: sample plotted curve and simplify to edit-friendly subset

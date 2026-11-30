@@ -18,7 +18,8 @@ import { parseManualLstarData as coreParseManualLstarData } from '../parsers/fil
 import { maybeAutoRaiseInkLimits } from '../core/auto-raise-on-import.js';
 import { getHistoryManager, syncGlobalHistoryState } from '../core/history-manager.js';
 import { reapplyCurrentGlobalScale } from '../core/scaling-utils.js';
-import { dropPrintBlackSource, restoreOriginalCurvesForGlobalReplacement, setLimitsEdited } from './event-handlers.js';
+import { clearSmartStateForMeasurement, dropPrintBlackSource, restoreOriginalCurvesForGlobalReplacement, setLimitsEdited } from './event-handlers.js';
+import { loadMeasurementOutsideEditMode } from './edit-mode.js';
 import { createDialogFocusController } from './dialog-focus.js';
 import {
   lstarToHex,
@@ -395,6 +396,7 @@ function applyManualLinearizationState(validation, normalizationMode, correction
 
   dropPrintBlackSource();
   restoreOriginalCurvesForGlobalReplacement();
+  clearSmartStateForMeasurement();
   reapplyCurrentGlobalScale({ skipHistory: true, reason: 'manualLstarApply' });
 
   try {
@@ -502,7 +504,7 @@ function applyManualLinearization(validation) {
     transactionId = history.beginTransaction('Apply manual L* correction');
     history.captureState('Before: Apply manual L* correction');
 
-    applyManualLinearizationState(validation, normalizationMode, correctionData, normalized);
+    loadMeasurementOutsideEditMode(() => applyManualLinearizationState(validation, normalizationMode, correctionData, normalized));
 
     syncGlobalHistoryState();
     history.captureState('After: Apply manual L* correction');

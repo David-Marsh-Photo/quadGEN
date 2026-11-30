@@ -48,7 +48,7 @@
 - Stored relative outputs may exceed 100; `validateKeyPoints` rejects only negative outputs and inputs outside 0–100, so insert, delete, rescale, drag-cancel restore, and undo/redo work on channels whose End sits above the rounded Percent.
 - End=0 channels remain disabled; attempts to edit prompt the user to enable the channel first.
 - Edit Mode OFF blocks mutations but preserves seeded key points for the next session.
-- Auto-seeded overlays align with measurement patches when counts ≤25 to avoid mid-edit jumps.
+- A global measurement seeds points fitted to the corrected curve, whether it is loaded before or after Edit Mode is turned on. Loading one clears earlier Smart points and reseeds exactly once, so the curve matches an Edit Mode off load within the point-fit error (`loadMeasurementOutsideEditMode`). Per-channel measurements with ≤25 patches seed at the patches.
 
 ## Testing
 - Playwright: `tests/e2e/edit-mode-drag-smart-point.spec.ts`, `tests/e2e/edit-mode-delete.spec.ts`, `tests/e2e/edit-mode-scale.spec.ts`, and `tests/e2e/edit-mode-ink-limit-raise.spec.ts` cover editing, deletion, scaling, and low-ink-limit interactions.

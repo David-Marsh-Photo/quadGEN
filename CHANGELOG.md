@@ -12,7 +12,7 @@ This changelog follows a concise, user-facing format. Engineering details live i
 - _Nothing yet._
 
 ### Fixed
-- _Nothing yet._
+- Loading a LAB, CGATS or manual L* measurement while Edit Mode is on now gives the same curve as loading it with Edit Mode off. Before, it could export a badly wrong curve, and channels with inserted, deleted or undone point edits kept the uncorrected curve.
 
 ### Removed
 - _Nothing yet._

@@ -1530,6 +1530,25 @@ function sampleLinearizedCurve(channelName, endValue, applyLinearization = true)
     return null;
 }
 
+/**
+ * Load a global measurement with Edit Mode suspended, then reseed once. The load refreshes several
+ * times, and each reseed samples the current curve, so repeats would apply the correction again.
+ * @param {Function} load - Applies the measurement
+ */
+export function loadMeasurementOutsideEditMode(load) {
+    const wasOn = isEditModeEnabled();
+    if (wasOn) setEditModeFlag(false);
+    try {
+        load();
+    } finally {
+        if (wasOn) setEditModeFlag(true);
+    }
+    if (wasOn) {
+        refreshSmartCurvesFromMeasurements();
+        refreshEditState();
+    }
+}
+
 export function refreshSmartCurvesFromMeasurements() {
     if (!isEditModeEnabled()) {
         return;
@@ -1887,6 +1906,7 @@ export function reinitializeChannelSmartCurves(channelName, options = {}) {
             let seedMeta = null;
             let bakedMetaPending = null;
             let seedSamples = null;
+            let keyPointsAreRelative = false;
 
         if (hasMeasurementData && LinearizationState.isPerChannelEnabled(channelName)) {
             const perChannelData = LinearizationState.getPerChannelData(channelName);
@@ -2026,40 +2046,18 @@ export function reinitializeChannelSmartCurves(channelName, options = {}) {
                     const curveArray = Array.from(curveValues);
                     const lastIndex = curveArray.length - 1;
 
-                    const sampleCurvePercent = (inputPercent) => {
-                        const clampedInput = Math.max(0, Math.min(100, inputPercent));
-                        const t = (clampedInput / 100) * lastIndex;
-                        const i0 = Math.floor(t);
-                        const i1 = Math.min(lastIndex, Math.ceil(t));
-                        const alpha = t - i0;
-                        const curveValue = (1 - alpha) * curveArray[i0] + alpha * curveArray[i1];
-                        const absolutePercent = TOTAL > 0 ? (curveValue / TOTAL) * 100 : 0;
-                        return Math.max(0, Math.min(100, absolutePercent));
-                    };
-
-                    const measurementPoints = globalEntry.originalData.map((point) => {
-                        const rawInput = Number(point.input ?? point.GRAY ?? point.gray ?? point.Gray ?? 0);
-                        const inputPercent = Math.max(0, Math.min(100, rawInput));
-                        const outputPercent = sampleCurvePercent(inputPercent);
-                        const entry = {
-                            input: inputPercent,
-                            output: outputPercent
-                        };
-                        if (typeof point.LAB_L === 'number') {
-                            entry.labL = point.LAB_L;
-                        }
-                        return entry;
-                    });
-
                     if (measurementCount <= DIRECT_SEED_MAX_POINTS) {
-                        console.log(`[EDIT MODE] 🎯 Directly mapping ${measurementCount} global measurement points for ${channelName}`);
-                        keyPoints = measurementPoints;
+                        keyPoints = extractAdaptiveKeyPointsFromValues(curveArray, {
+                            maxErrorPercent: 0.1,
+                            maxPoints: 42,
+                            scaleMax: endValue > 0 ? endValue : TOTAL
+                        });
+                        keyPointsAreRelative = true;
                         seedMeta = {
                             measurementSeed: {
                                 scope: 'global',
                                 format: globalFormat,
-                                count: measurementCount,
-                                originalPoints: measurementPoints
+                                count: measurementCount
                             }
                         };
                     } else {
@@ -2082,12 +2080,12 @@ export function reinitializeChannelSmartCurves(channelName, options = {}) {
                         }
 
                         keyPoints = uniformPoints;
+                        keyPointsAreRelative = true;
                         seedMeta = {
                             measurementSeed: {
                                 scope: 'global',
                                 format: globalFormat,
-                                count: measurementCount,
-                                originalPoints: measurementPoints
+                                count: measurementCount
                             }
                         };
 
@@ -2145,7 +2143,7 @@ export function reinitializeChannelSmartCurves(channelName, options = {}) {
             const channelPercent = Number.isFinite(percent) && percent > 0 ? percent : null;
             const relativePoints = keyPoints.map((point) => {
                 const absolute = Number(point.output);
-                const relative = channelPercent && channelPercent > 0
+                const relative = !keyPointsAreRelative && channelPercent && channelPercent > 0
                     ? (absolute / channelPercent) * 100
                     : absolute;
                 return {

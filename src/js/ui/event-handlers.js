@@ -33,7 +33,7 @@ import { updateProcessingDetail, updateSessionStatus } from './graph-status.js';
 import { LinearizationState, normalizeLinearizationEntry, validateLinearizationData, getEditedDisplayName, getBasePointCountLabel } from '../data/linearization-utils.js';
 import { maybeAutoRaiseInkLimits } from '../core/auto-raise-on-import.js';
 import { ControlPoints, extractAdaptiveKeyPointsFromValues, KP_SIMPLIFY, isSmartCurve, isSmartCurveSourceTag, rescaleSmartCurveForInkLimit, refreshPlotSmoothingSnapshotsForSmartEdit } from '../curves/smart-curves.js';
-import { isEditModeEnabled, setEditMode, populateChannelDropdown, refreshSmartCurvesFromMeasurements, reinitializeChannelSmartCurves, persistSmartPoints, setGlobalBakedState, isSmartPointDragActive } from './edit-mode.js';
+import { isEditModeEnabled, setEditMode, populateChannelDropdown, refreshSmartCurvesFromMeasurements, reinitializeChannelSmartCurves, persistSmartPoints, setGlobalBakedState, isSmartPointDragActive, loadMeasurementOutsideEditMode } from './edit-mode.js';
 import { getTargetRelAt } from '../data/lab-parser.js';
 import { postLinearizationSummary } from './labtech-summaries.js';
 import { updatePreview } from './quad-preview.js';
@@ -3693,6 +3693,18 @@ export function restoreOriginalCurvesForGlobalReplacement() {
     return originalChannels;
 }
 
+// A measurement restarts from the loaded quad, so Smart points describing an earlier curve go with it.
+// Left behind, they would stop the channel from taking the new correction.
+export function clearSmartStateForMeasurement() {
+    const loadedData = getLoadedQuadData?.();
+    if (!loadedData?.originalCurves) return;
+    Object.keys(loadedData.originalCurves).forEach((channelName) => {
+        ['keyPoints', 'keyPointsMeta', 'sources', '_seedKeyPoints'].forEach((key) => {
+            delete loadedData[key]?.[channelName];
+        });
+    });
+}
+
 const maxOfCurve = (curve) => curve.reduce((max, value) => Math.max(max, value), 0);
 
 // A freshly loaded quad cropped at `blackInput`. `source` is the quad as the user loaded it
@@ -4971,7 +4983,11 @@ function initializeFileHandlers() {
         };
 
         // Shared by the file loader and Print black, so both leave the app in the same state.
-        const applyGlobalCorrectionEntry = (normalized, { label, source = 'external' }) => {
+        const applyGlobalCorrectionEntry = (normalized, options) => {
+            loadMeasurementOutsideEditMode(() => installGlobalCorrectionEntry(normalized, options));
+        };
+
+        const installGlobalCorrectionEntry = (normalized, { label, source = 'external' }) => {
             // Use LinearizationState for modular system
             LinearizationState.setGlobalData(normalized, true, { source });
             setGlobalBakedState(null, { skipHistory: true });
@@ -4980,6 +4996,7 @@ function initializeFileHandlers() {
 
             try {
                 restoreOriginalCurvesForGlobalReplacement();
+                clearSmartStateForMeasurement();
             } catch (resetErr) {
                 console.warn('Failed to restore original curves before applying new global linearization:', resetErr);
             }
@@ -4995,10 +5012,6 @@ function initializeFileHandlers() {
                 label: 'global correction',
                 source: 'global-linearization'
             });
-
-            if (isEditModeEnabled()) {
-                refreshSmartCurvesFromMeasurements();
-            }
 
             // Also store in legacy window variables for compatibility
             if (isBrowser) {
