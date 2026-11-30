@@ -38,13 +38,14 @@ import { getTargetRelAt } from '../data/lab-parser.js';
 import { postLinearizationSummary } from './labtech-summaries.js';
 import { updatePreview } from './quad-preview.js';
 import { getPreset, canApplyIntentRemap, updateIntentDropdownState } from './intent-system.js';
-import { getHistoryManager, syncGlobalHistoryState } from '../core/history-manager.js';
+import { getHistoryManager, lockBakedPerChannelToggle, syncGlobalHistoryState } from '../core/history-manager.js';
 import { buildPrintBlackEntry, cropCurvesToBlack } from '../core/print-black.js';
 import { formatIgnored, formatStep, initializePrintBlackControls } from './print-black-controls.js';
 import { clamp01, createPCHIPSpline } from '../math/interpolation.js';
 import {
     updateRevertButtonsState,
     computeGlobalRevertState,
+    pointsMatch,
     resetSmartPointsForChannels,
     resetChannelSmartPointsToMeasurement
 } from './revert-controls.js';
@@ -435,6 +436,24 @@ function syncPerChannelAppState(channelName, data) {
         if (data) next[channelName] = data;
         else delete next[channelName];
         updateAppState({ perChannelLinearization: next });
+
+        // Print black and Manual L* save a copy for undo; a saved channel must follow later changes.
+        const manager = getStateManager();
+        const savedData = { ...manager.get('linearization.perChannel.data') };
+        if (savedData[channelName]) {
+            const savedNames = { ...manager.get('ui.filenames.perChannelLinearization') };
+            if (data) {
+                savedData[channelName] = data;
+                savedNames[channelName] = data.filename;
+            } else {
+                delete savedData[channelName];
+                delete savedNames[channelName];
+            }
+            manager.batch({
+                'linearization.perChannel.data': savedData,
+                'ui.filenames.perChannelLinearization': savedNames
+            }, { skipHistory: true });
+        }
     } catch (err) {
         console.warn('Unable to sync per-channel state', err);
     }
@@ -3364,13 +3383,11 @@ function rebaseChannelsToCorrectedCurves(channelNames = [], options = {}) {
             if (perChannelEntry) {
                 try {
                     perChannelEntry.edited = false;
+                    perChannelEntry.bakedIntoBaseline = true;
                 } catch (err) { /* ignore */ }
             }
             if (perChannelToggle) {
-                perChannelToggle.checked = false;
-                perChannelToggle.disabled = true;
-                perChannelToggle.setAttribute('data-baked', 'true');
-                perChannelToggle.title = 'Per-channel correction baked into baseline. Undo or revert to modify.';
+                lockBakedPerChannelToggle(perChannelToggle);
             }
         }
     });
@@ -3735,8 +3752,12 @@ export function setLimitsEdited(edited) {
 // What a rebuild from the loaded quad would throw away, in the user's words.
 function listPrintBlackDiscards(loadedData) {
     const discards = [];
-    const hasSmartEdits = computeGlobalRevertState().hasSmartEdits
-        || Object.values(loadedData?.keyPointsMeta || {}).some((meta) => !!meta?.smartTouched);
+    const { channelStates } = computeGlobalRevertState();
+    const hasSmartEdits = Object.entries(loadedData?.keyPoints || {}).some(([channelName, points]) => {
+        const seed = loadedData._seedKeyPoints?.[channelName];
+        if (seed) return !pointsMatch(seed, points);
+        return !!(channelStates[channelName]?.touched || loadedData.keyPointsMeta?.[channelName]?.smartTouched);
+    });
     if (hasSmartEdits) {
         discards.push('Smart edits');
     }
@@ -4604,8 +4625,16 @@ function initializeFileHandlers() {
                     updateAppState({
                         linearizationData: null,
                         linearizationApplied: false,
-                        perChannelLinearization: {}
+                        perChannelLinearization: {},
+                        perChannelEnabled: {},
+                        perChannelFilenames: {}
                     });
+                    // Snapshots copy these, so leftovers would return on undo.
+                    getStateManager().batch({
+                        'linearization.perChannel.data': {},
+                        'linearization.perChannel.enabled': {},
+                        'ui.filenames.perChannelLinearization': {}
+                    }, { skipHistory: true });
                     if (isBrowser) {
                         globalScope.linearizationData = null;
                         globalScope.linearizationApplied = false;
@@ -6197,7 +6226,10 @@ export function setupChannelRow(tr) {
                     restoredBaselines = restoreChannelsToRebasedSources([channelName]);
 
                     tr.removeAttribute('data-allow-toggle');
-                    try { measurement.edited = false; } catch (err) {}
+                    try {
+                        measurement.edited = false;
+                        delete measurement.bakedIntoBaseline;
+                    } catch (err) {}
                     perChannelEnabledMap[channelName] = true;
                     LinearizationState.setPerChannelData(channelName, measurement, true);
                     syncPerChannelAppState(channelName, measurement);

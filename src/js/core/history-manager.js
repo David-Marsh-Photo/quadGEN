@@ -1041,6 +1041,8 @@ export class HistoryManager {
                     if (!hasMeasurement) {
                         perChannelToggle.removeAttribute('data-baked');
                         perChannelToggle.title = '';
+                    } else if (perChannelData[channelName].bakedIntoBaseline) {
+                        lockBakedPerChannelToggle(perChannelToggle);
                     }
                 }
 
@@ -1656,6 +1658,14 @@ export function commitHistoryTransaction(transactionId) {
 
 export function rollbackHistoryTransaction(transactionId) {
     return getHistoryManager().rollback(transactionId);
+}
+
+/** A per-channel correction baked into the curve must not be switched on again, or it applies twice. */
+export function lockBakedPerChannelToggle(toggle) {
+    toggle.checked = false;
+    toggle.disabled = true;
+    toggle.setAttribute('data-baked', 'true');
+    toggle.title = 'Per-channel correction baked into baseline. Undo or revert to modify.';
 }
 
 /** Copy the live global and per-channel correction state into the state manager so a snapshot captures it. */

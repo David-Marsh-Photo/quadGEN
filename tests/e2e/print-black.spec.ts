@@ -384,3 +384,150 @@ test('warns about per-channel corrections, clears them when accepted, and restor
   expect(await page.evaluate(() => !!(window as any).LinearizationState?.getPerChannelData?.('K'))).toBe(true);
   expect(maxDiff(await exported(page), withPerChannel)).toBeLessThanOrEqual(1);
 });
+
+// Through the panel's own button, so the edit takes the same path as a user's.
+async function nudge(page: Page, ordinal = 3) {
+  await page.evaluate((point) => {
+    const select = document.getElementById('editChannelSelect') as HTMLSelectElement;
+    select.value = 'K';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    (window as any).EDIT.selectedOrdinal = point;
+    document.getElementById('editNudgeYUp')!.click();
+  }, ordinal);
+  await page.waitForTimeout(300);
+}
+
+async function loadPerChannelK(page: Page) {
+  await page.setInputFiles('tr[data-channel="K"] input.per-channel-file',
+    asFile('per-k.txt', labText([[0, 95], [25, 80], [50, 55], [75, 35], [100, 18]])));
+  await page.waitForFunction(() => !!(window as any).LinearizationState?.getPerChannelData?.('K'));
+  await page.waitForTimeout(400);
+}
+
+async function clickHistory(page: Page, button: '#undoBtn' | '#redoBtn') {
+  await page.locator(button).click();
+  await page.waitForTimeout(300);
+}
+
+test('a measurement loaded after a point edit still corrects the edited channel', async ({ page, browser }) => {
+  const run = async (target: Page, edit: boolean) => {
+    await open(target);
+    await loadQuad(target, V5_QUAD);
+    await target.evaluate(() => (window as any).setEditMode(true));
+    await target.waitForTimeout(500);
+    const uncorrected = await exported(target);
+    if (edit) {
+      await nudge(target);
+      expect(maxDiff(await exported(target), uncorrected)).toBeGreaterThan(50);
+    }
+    await loadLab(target, REVERSED);
+    return { uncorrected, corrected: await exported(target) };
+  };
+  const edited = await run(page, true);
+  const clean = await run(await (await browser.newContext()).newPage(), false);
+  expect(maxDiff(clean.corrected, clean.uncorrected)).toBeGreaterThan(1000);
+  expect(maxDiff(edited.corrected, clean.corrected)).toBeLessThanOrEqual(1);
+});
+
+test('undo of Print black keeps a baked per-channel correction locked, so it cannot apply twice', async ({ page }) => {
+  await open(page);
+  await loadQuad(page, V5_QUAD);
+  await loadLab(page, REVERSED);
+  await loadPerChannelK(page);
+  const toggle = page.locator('tr[data-channel="K"] .per-channel-toggle');
+  const lock = () => toggle.evaluate((el: HTMLInputElement) => ({ disabled: el.disabled, checked: el.checked, baked: el.dataset.baked, title: el.title }));
+  const before = await exported(page);
+  const lockBefore = await lock();
+  expect(lockBefore).toMatchObject({ disabled: true, checked: false, baked: 'true' });
+
+  page.on('dialog', (dialog) => dialog.accept());
+  await setBlack(page, '90');
+  for (const steps of [['#undoBtn'], ['#redoBtn', '#undoBtn']] as const) {
+    for (const button of steps) await clickHistory(page, button);
+    expect(await lock()).toEqual(lockBefore);
+    await toggle.evaluate((el: HTMLInputElement) => el.click());
+    await page.waitForTimeout(300);
+    expect(await exported(page)).toBe(before);
+  }
+});
+
+test('a per-channel correction restored by undo does not follow the operator to another quad', async ({ page }) => {
+  await open(page);
+  await loadQuad(page, V5_QUAD);
+  await loadLab(page, REVERSED);
+  await loadPerChannelK(page);
+  page.on('dialog', (dialog) => dialog.accept());
+  await setBlack(page, '90');
+  await clickHistory(page, '#undoBtn');
+
+  await loadQuad(page, KCLK);
+  await loadLab(page, REVERSED);
+  await clickHistory(page, '#undoBtn');
+  expect(await page.evaluate(() => ({
+    data: !!(window as any).LinearizationState.getPerChannelData('K'),
+    filename: (window as any).getAppState().perChannelFilenames?.K ?? null,
+    tooltip: document.querySelector('tr[data-channel="K"] .per-channel-btn')!.getAttribute('data-tooltip')
+  }))).toEqual({ data: false, filename: null, tooltip: 'Load LUT.cube, LABdata.txt, or .acv curve files' });
+});
+
+test('redo of a newer per-channel file restores that file, not the one Print black saved', async ({ page }) => {
+  await open(page);
+  await loadQuad(page, V5_QUAD);
+  await loadLab(page, REVERSED);
+  await loadPerChannelK(page);
+  page.on('dialog', (dialog) => dialog.accept());
+  await setBlack(page, '90');
+  await clickHistory(page, '#undoBtn');
+  const state = () => page.evaluate(() => ({
+    file: (window as any).LinearizationState.getPerChannelData('K')?.filename,
+    tooltip: document.querySelector('tr[data-channel="K"] .per-channel-btn')!.getAttribute('data-tooltip'),
+    disabled: (document.querySelector('tr[data-channel="K"] .per-channel-toggle') as HTMLInputElement).disabled
+  }));
+
+  await page.setInputFiles('tr[data-channel="K"] input.per-channel-file',
+    asFile('newer-k.txt', labText([[0, 95], [25, 60], [50, 40], [75, 28], [100, 18]])));
+  await expect.poll(async () => (await state()).file).toBe('newer-k.txt');
+  await page.waitForTimeout(400);
+  const newer = await exported(page);
+
+  await clickHistory(page, '#undoBtn');
+  expect(await state()).toEqual({ file: 'per-k.txt', tooltip: 'Loaded: per-k.txt', disabled: true });
+  await clickHistory(page, '#redoBtn');
+  expect(await state()).toEqual({ file: 'newer-k.txt', tooltip: 'Loaded: newer-k.txt', disabled: true });
+  expect(await exported(page)).toBe(newer);
+});
+
+for (const baked of [true, false]) {
+  test(`an undone point edit does not warn, a kept one does: correction ${baked ? 'baked' : 'live'}`, async ({ page }) => {
+    await open(page);
+    await loadQuad(page, V5_QUAD);
+    const enableEditMode = async () => {
+      await page.evaluate(() => (window as any).setEditMode(true));
+      await page.waitForTimeout(500);
+    };
+    if (!baked) await enableEditMode();
+    await loadLab(page, REVERSED);
+    if (baked) await enableEditMode();
+    expect(await page.evaluate(() => !!(window as any).LinearizationState.getGlobalBakedMeta())).toBe(baked);
+
+    const messages: string[] = [];
+    page.on('dialog', (dialog) => { messages.push(dialog.message()); dialog.dismiss(); });
+    const drag = () => page.evaluate(() => {
+      const w = window as any;
+      w.beginSmartPointDrag('K', 3);
+      w.updateSmartPointDrag('K', 3, { outputPercent: 6 });
+      w.endSmartPointDrag();
+    });
+    const before = await exported(page);
+    await drag();
+    await page.waitForTimeout(300);
+    expect(maxDiff(await exported(page), before)).toBeGreaterThan(50);
+    await setBlack(page, '90');
+    expect(messages).toEqual([expect.stringContaining('Smart edits')]);
+
+    await clickHistory(page, '#undoBtn');
+    await setBlack(page, '90');
+    expect(messages).toHaveLength(1);
+    await expect(page.locator('#printBlackSelect')).toHaveValue('90');
+  });
+}

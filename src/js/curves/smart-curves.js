@@ -1123,11 +1123,6 @@ export function adjustSmartKeyPointByIndex(channelName, ordinal, params = {}) {
 
     if (!data.sources) data.sources = {};
     data.sources[channelName] = 'smart';
-    if (!data.keyPointsMeta) data.keyPointsMeta = {};
-    data.keyPointsMeta[channelName] = {
-        ...(data.keyPointsMeta[channelName] || {}),
-        smartTouched: true
-    };
 
     if (typeof DEBUG_LOGS !== 'undefined' && DEBUG_LOGS) {
         console.log('[SMART CURVES] persisted samples after adjust', {
@@ -1679,8 +1674,13 @@ function applySmartKeyPointsInternal(channelName, keyPoints, interpolationType =
     }
     if (smartTouched) {
         nextMeta.smartTouched = true;
-    } else if ('smartTouched' in nextMeta) {
+    } else {
         delete nextMeta.smartTouched;
+        // Points as seeded. Print black compares against these, so an undone edit does not count as one.
+        data._seedKeyPoints = {
+            ...data._seedKeyPoints,
+            [channelName]: normalized.map((p) => ({ input: p.input, output: p.output }))
+        };
     }
 
     if (isActiveRangeModeEnabled()) {

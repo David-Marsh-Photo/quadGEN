@@ -19,7 +19,7 @@ function isMeasurementData(entry) {
   return Array.isArray(entry.originalData) && entry.originalData.length > 0;
 }
 
-function pointsMatch(seedPoints, currentPoints, tolerance = 1e-4) {
+export function pointsMatch(seedPoints, currentPoints, tolerance = 1e-4) {
   if (!Array.isArray(seedPoints) || !Array.isArray(currentPoints)) return false;
   if (seedPoints.length !== currentPoints.length) return false;
   for (let i = 0; i < seedPoints.length; i += 1) {
