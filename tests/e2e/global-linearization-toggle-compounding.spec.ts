@@ -47,9 +47,18 @@ test.describe('Global correction toggle', () => {
       return await page.evaluate(() => {
         const entry = window.LinearizationState?.getGlobalData?.();
         const curves = window.loadedQuadData?.curves || {};
+        const origK = Array.isArray(window.loadedQuadData?.originalCurves?.K)
+          ? Array.from(window.loadedQuadData.originalCurves.K)
+          : null;
         const kCurve = Array.isArray(curves.K) ? Array.from(curves.K) : null;
         const samples = entry && Array.isArray(entry.samples) ? Array.from(entry.samples) : null;
-        return { samples, kCurve };
+        const lines = window.buildFile().split('\n');
+        const start = lines.indexOf('# K curve') + 1;
+        const exportedK = lines.slice(start, start + 256).map(Number);
+        const appliedOnceK = origK && entry
+          ? Array.from(window.apply1DLUT(origK, entry, 0, 1, Math.max(...origK), 'pchip', 0))
+          : null;
+        return { samples, kCurve, exportedK, appliedOnceK };
       });
     };
 
@@ -58,6 +67,7 @@ test.describe('Global correction toggle', () => {
     expect(initialState.samples?.length).toBe(256);
     expect(initialState.kCurve).not.toBeNull();
     expect(initialState.kCurve?.length).toBe(256);
+    expect(initialState.exportedK).toEqual(initialState.appliedOnceK);
 
     const slider = page.locator('label.slider-toggle[title="Enable/disable global correction"] .slider');
     await expect(slider).toBeVisible();
@@ -80,8 +90,11 @@ test.describe('Global correction toggle', () => {
     expect(finalState.kCurve).not.toBeNull();
     expect(finalState.kCurve?.length).toBe(256);
 
+    expect(stableState.kCurve).toEqual(initialState.kCurve);
+    expect(stableState.exportedK).toEqual(initialState.appliedOnceK);
     expect(finalState.samples).toEqual(initialState.samples);
-    expect(finalState.kCurve).toEqual(stableState.kCurve);
+    expect(finalState.kCurve).toEqual(initialState.kCurve);
+    expect(finalState.exportedK).toEqual(initialState.appliedOnceK);
     expect(consoleErrors).toEqual([]);
   });
 });

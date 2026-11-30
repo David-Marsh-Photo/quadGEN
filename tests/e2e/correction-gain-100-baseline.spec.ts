@@ -243,4 +243,176 @@ test.describe('Measurement correction applied exactly once', () => {
     const worst = Math.max(...result.exported.map((value, i) => Math.abs(value - result.appliedOnce[i])));
     expect(worst, 'export should equal the loaded curve with the correction applied once').toBeLessThanOrEqual(1);
   });
+
+  test('toggling global linearization OFF then ON keeps exported curve single-applied', async ({ page }) => {
+    await page.goto(pathToFileURL(resolve('index.html')).href);
+    await page.waitForFunction(() => typeof window.getLoadedQuadData === 'function' && typeof window.buildFile === 'function');
+
+    await page.setInputFiles('#quadFile', resolve('testdata/gravure-40patch-v1.quad'));
+    await page.waitForFunction(() => window.getLoadedQuadData()?.filename === 'gravure-40patch-v1.quad');
+    await page.setInputFiles('#linearizationFile', resolve('testdata/gravure-40patch-v1-lab.txt'));
+    await page.waitForFunction(() => !!(window.LinearizationState?.globalApplied && window.LinearizationState?.getGlobalData?.()?.filename?.includes('gravure-40patch-v1-lab')));
+
+    await page.locator('[data-tab="global"]').click().catch(() => {});
+    const toggleSlider = page.locator('label.slider-toggle[title="Enable/disable global correction"] .slider');
+    await toggleSlider.click();
+    await page.waitForFunction(() => !window.LinearizationState?.globalApplied);
+    await toggleSlider.click();
+    await page.waitForFunction(() => !!window.LinearizationState?.globalApplied);
+
+    const check = await page.evaluate(() => {
+      const lines = window.buildFile().split('\n');
+      const start = lines.indexOf('# K curve') + 1;
+      const exported = lines.slice(start, start + 256).map(Number);
+      const orig = Array.from(window.getLoadedQuadData().originalCurves.K);
+      const loaded = Array.from(window.getLoadedQuadData().curves.K);
+      const entry = window.LinearizationState.getGlobalData();
+      const appliedOnce = Array.from(window.apply1DLUT(orig, entry, 0, 1, Math.max(...orig), 'pchip', 0));
+      return { exported, loaded, orig, appliedOnce };
+    });
+
+    expect(check.loaded).toEqual(check.orig);
+    expect(check.exported).toEqual(check.appliedOnce);
+  });
+
+  test('replacing LAB file applies only the second LAB file once without stacking the first', async ({ page }) => {
+    await page.goto(pathToFileURL(resolve('index.html')).href);
+    await page.waitForFunction(() => typeof window.getLoadedQuadData === 'function' && typeof window.buildFile === 'function');
+
+    await page.setInputFiles('#quadFile', resolve('testdata/gravure-40patch-v1.quad'));
+    await page.waitForFunction(() => window.getLoadedQuadData()?.filename === 'gravure-40patch-v1.quad');
+    await page.setInputFiles('#linearizationFile', resolve('testdata/gravure-40patch-v1-lab.txt'));
+    await page.waitForFunction(() => window.LinearizationState?.getGlobalData?.()?.filename?.includes('gravure-40patch-v1-lab'));
+
+    await page.setInputFiles('#linearizationFile', resolve('data/P800_K35_1440S_V2.txt'));
+    await page.waitForFunction(() => window.LinearizationState?.getGlobalData?.()?.filename?.includes('P800_K35_1440S_V2'));
+
+    const check = await page.evaluate(() => {
+      const lines = window.buildFile().split('\n');
+      const start = lines.indexOf('# K curve') + 1;
+      const exported = lines.slice(start, start + 256).map(Number);
+      const orig = Array.from(window.getLoadedQuadData().originalCurves.K);
+      const loaded = Array.from(window.getLoadedQuadData().curves.K);
+      const entry = window.LinearizationState.getGlobalData();
+      const appliedOnce = Array.from(window.apply1DLUT(orig, entry, 0, 1, Math.max(...orig), 'pchip', 0));
+      return { exported, loaded, orig, appliedOnce };
+    });
+
+    expect(check.loaded).toEqual(check.orig);
+    expect(check.exported).toEqual(check.appliedOnce);
+  });
+
+  test('changing contrast intent updates exported LAB curves and density toggle updates spot marker deltas', async ({ page }) => {
+    await page.goto(pathToFileURL(resolve('index.html')).href);
+    await page.waitForFunction(() => typeof window.getLoadedQuadData === 'function' && typeof window.buildFile === 'function');
+
+    await page.setInputFiles('#quadFile', resolve('testdata/gravure-40patch-v1.quad'));
+    await page.waitForFunction(() => window.getLoadedQuadData()?.filename === 'gravure-40patch-v1.quad');
+    await page.setInputFiles('#linearizationFile', resolve('testdata/gravure-40patch-v1-lab.txt'));
+    await page.waitForFunction(() => window.LinearizationState?.globalApplied);
+
+    const readExportAndMidDelta = () => page.evaluate(() => {
+      const lines = window.buildFile().split('\n');
+      const start = lines.indexOf('# K curve') + 1;
+      const exported = lines.slice(start, start + 256).map(Number);
+      const mid = window.LinearizationState.getGlobalMeasurementCorrections?.()?.find((p) => Math.abs(p.inputPercent - 48) < 5);
+      return { k128: exported[128], midDelta: mid?.baseDeltaPercent ?? null };
+    });
+
+    const initial = await readExportAndMidDelta();
+    await page.locator('[data-tab="global"]').click().catch(() => {});
+    await page.selectOption('#contrastIntentSelect', 'filmic');
+    await expect.poll(async () => (await readExportAndMidDelta()).k128).not.toBe(initial.k128);
+
+    await page.selectOption('#contrastIntentSelect', 'linear');
+    await expect.poll(async () => (await readExportAndMidDelta()).k128).toBe(initial.k128);
+
+    await page.locator('#labDensityModeToggle').check();
+    await expect.poll(async () => (await readExportAndMidDelta()).midDelta).not.toBe(initial.midDelta);
+  });
+
+  test('manual L* entry enables spot markers and survives repeated toggles without double-applying', async ({ page }) => {
+    await page.goto(pathToFileURL(resolve('index.html')).href);
+    await page.waitForFunction(() => typeof window.getLoadedQuadData === 'function' && typeof window.buildFile === 'function');
+
+    await page.setInputFiles('#quadFile', resolve('testdata/gravure-40patch-v1.quad'));
+    await page.waitForFunction(() => window.getLoadedQuadData()?.filename === 'gravure-40patch-v1.quad');
+
+    await page.evaluate(() => window.openManualLstarModal());
+    await page.evaluate(() => {
+      const inputs = Array.from(document.querySelectorAll('#lstarInputs .lstar-input')) as HTMLInputElement[];
+      const vals = ['96', '60', '35', '18', '10'];
+      inputs.forEach((inp, i) => {
+        inp.value = vals[i];
+        inp.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      (document.getElementById('generateFromLstar') as HTMLButtonElement).click();
+    });
+
+    await page.waitForFunction(() => !!window.LinearizationState?.globalApplied);
+    const spotDisabled = await page.evaluate(() => (document.getElementById('labSpotMarkersToggle') as HTMLInputElement)?.disabled);
+    expect(spotDisabled).toBe(false);
+
+    await page.locator('[data-tab="global"]').click().catch(() => {});
+    const toggleSlider = page.locator('label.slider-toggle[title="Enable/disable global correction"] .slider');
+    for (let i = 0; i < 2; i += 1) {
+      await toggleSlider.click();
+      await page.waitForFunction(() => !window.LinearizationState?.globalApplied);
+      await toggleSlider.click();
+      await page.waitForFunction(() => !!window.LinearizationState?.globalApplied);
+    }
+
+    const check = await page.evaluate(() => {
+      const lines = window.buildFile().split('\n');
+      const start = lines.indexOf('# K curve') + 1;
+      const exported = lines.slice(start, start + 256).map(Number);
+      const orig = Array.from(window.getLoadedQuadData().originalCurves.K);
+      const entry = window.LinearizationState.getGlobalData();
+      const appliedOnce = Array.from(window.apply1DLUT(orig, entry, 0, 1, Math.max(...orig), 'pchip', 0));
+      return { exported, appliedOnce };
+    });
+    expect(check.exported).toEqual(check.appliedOnce);
+  });
+
+  test('per-channel LAB load preserves other channels in globalCorrectedCurves and avoids double-baking global LAB', async ({ page }) => {
+    await page.goto(pathToFileURL(resolve('index.html')).href);
+    await page.waitForFunction(() => typeof window.getLoadedQuadData === 'function' && typeof window.buildFile === 'function');
+
+    await page.setInputFiles('#quadFile', resolve('data/TRIFORCE_V4.quad'));
+    await page.waitForFunction(() => window.getLoadedQuadData()?.filename === 'TRIFORCE_V4.quad');
+    await page.setInputFiles('#linearizationFile', resolve('data/TRIFORCE_V4.txt'));
+    await page.waitForFunction(() => !!(window.LinearizationState?.globalApplied && window.LinearizationState?.getGlobalData?.()?.filename?.includes('TRIFORCE_V4')));
+
+    await page.setInputFiles('tr[data-channel="K"] input.per-channel-file', resolve('data/P800_K35_1440S_V2.txt'));
+    await page.waitForFunction(() => !!window.LinearizationState?.getPerChannelData?.('K')?.filename?.includes('P800_K35_1440S_V2'));
+
+    const check = await page.evaluate(() => {
+      const corrected = window.LinearizationState.getGlobalCorrectedCurves();
+      const loadedData = window.getLoadedQuadData();
+      const origK = Array.from(loadedData.originalCurves.K);
+      const loadedK = Array.from(loadedData.curves.K);
+      const perEntry = window.LinearizationState.getPerChannelData('K');
+      const globalEntry = window.LinearizationState.getGlobalData();
+      const expectedLoadedK = Array.from(window.apply1DLUT(origK, perEntry, 0, 1, Math.max(...origK), 'pchip', 0));
+      const expectedExportedK = Array.from(window.apply1DLUT(loadedK, globalEntry, 0, 1, Math.max(...loadedK), 'pchip', 0));
+      const lines = window.buildFile().split('\n');
+      const start = lines.indexOf('# K curve') + 1;
+      const exportedK = lines.slice(start, start + 256).map(Number);
+      return {
+        hasC: Array.isArray(corrected?.C) && corrected.C.length === 256,
+        hasLK: Array.isArray(corrected?.LK) && corrected.LK.length === 256,
+        hasK: Array.isArray(corrected?.K) && corrected.K.length === 256,
+        loadedK,
+        expectedLoadedK,
+        exportedK,
+        expectedExportedK
+      };
+    });
+
+    expect(check.hasK).toBe(true);
+    expect(check.hasC).toBe(true);
+    expect(check.hasLK).toBe(true);
+    expect(check.loadedK).toEqual(check.expectedLoadedK);
+    expect(check.exportedK).toEqual(check.expectedExportedK);
+  });
 });

@@ -5,6 +5,7 @@ import { DataSpace } from './processing-utils.js';
 import { CONTRAST_INTENT_PRESETS } from '../core/config.js';
 import {
   clamp01,
+  createPCHIPSpline,
   filmicSoftShoulder,
   popsCompatStandard
 } from '../math/interpolation.js';
@@ -298,6 +299,142 @@ export function parseCgatsNumber(token) {
   return Number.isFinite(value) ? value : NaN;
 }
 
+export function smoothPlateauEndCliff(samples) {
+  if (!Array.isArray(samples) || samples.length < 256) {
+    return samples;
+  }
+  const last = samples.length - 1;
+  const lastJump = samples[last] - samples[last - 1];
+  const prevStep = samples[last - 1] - samples[last - 2];
+  if (!(lastJump > 0.05 && lastJump > prevStep * 4)) {
+    return samples;
+  }
+  const out = samples.slice();
+  const spline = createPCHIPSpline(
+    [last - 5, last - 4, last],
+    [out[last - 5], out[last - 4], 1]
+  );
+  for (let i = last - 3; i < last; i += 1) {
+    out[i] = clamp01(spline(i));
+  }
+  out[last] = 1;
+  return out;
+}
+
+export function buildMeasurementCorrections(originalDataPoints, options = {}) {
+  const sorted = Array.isArray(originalDataPoints)
+    ? originalDataPoints
+      .filter((point) => Number.isFinite(point?.input) && Number.isFinite(point?.lab))
+      .map((point) => ({
+        input: Math.max(0, Math.min(100, Number(point.input))),
+        lab: Math.max(0, Math.min(100, Number(point.lab)))
+      }))
+      .sort((a, b) => a.input - b.input)
+    : [];
+
+  if (!sorted.length) {
+    return [];
+  }
+
+  const normalizationMode = options.normalizationMode || getLabNormalizationMode();
+  const targetFn = typeof options.targetFn === 'function'
+    ? options.targetFn
+    : (t) => clamp01(getTargetRelAt(t));
+
+  const positions = sorted.map((point) => clamp01(point.input / 100));
+  const minPos = positions[0] ?? 0;
+  const maxPos = positions[positions.length - 1] ?? 1;
+  const posSpan = maxPos - minPos;
+  const isPartialRange = posSpan > 1e-6 && (minPos > 1e-6 || maxPos < 1 - 1e-6);
+  const mapToDomain = (v) => (isPartialRange ? clamp01(minPos + clamp01(v) * posSpan) : clamp01(v));
+
+  const measuredSourceNormalizedList = (() => {
+    if (normalizationMode === LAB_NORMALIZATION_MODES.LSTAR) {
+      const maxLab = Math.max(...sorted.map((point) => point.lab));
+      const minLab = Math.min(...sorted.map((point) => point.lab));
+      const span = Math.max(1e-6, maxLab - minLab);
+      return sorted.map((point) => mapToDomain((maxLab - point.lab) / span));
+    }
+    const densityValues = sorted.map((point) => cieDensityFromLstar(point.lab));
+    const minDensity = Math.min(...densityValues);
+    const maxDensity = Math.max(...densityValues);
+    const span = Math.max(1e-6, maxDensity - minDensity);
+    return densityValues.map((value) => mapToDomain((value - minDensity) / span));
+  })();
+
+  const helper = options.helper || buildInkInterpolatorFromMeasurements(sorted, {
+    normalizationMode,
+    skipDefaultSmoothing: true,
+    widenFactor: 1
+  });
+
+  const tolerancePercent = 1;
+  const arrowClampPercent = 8;
+  const evalFn = (() => {
+    if (helper && typeof helper.evaluate === 'function') {
+      return (t) => helper.evaluate(clamp01(t));
+    }
+    if (helper && typeof helper.createEvaluator === 'function') {
+      const generated = helper.createEvaluator(1);
+      if (typeof generated === 'function') {
+        return (t) => generated(clamp01(t));
+      }
+    }
+    return (t) => clamp01(t);
+  })();
+
+  const corrections = [];
+  for (let index = 0; index < sorted.length; index += 1) {
+    const point = sorted[index];
+    if (!point) continue;
+    const inputPercent = Math.max(0, Math.min(100, Number(point.input) || 0));
+    const inputNormalized = clamp01(inputPercent / 100);
+    const correctedValue = evalFn(inputNormalized);
+    const correctedNormalized = Number.isFinite(correctedValue) ? clamp01(correctedValue) : inputNormalized;
+    const measuredSourceNormalized = Number.isFinite(measuredSourceNormalizedList[index])
+      ? measuredSourceNormalizedList[index]
+      : inputNormalized;
+    const targetNormalized = clamp01(targetFn(inputNormalized));
+    const baseDeltaNormalized = targetNormalized - measuredSourceNormalized;
+    const baseDeltaPercent = baseDeltaNormalized * 100;
+    const baseMagnitudePercent = Math.abs(baseDeltaPercent);
+    const withinToleranceBase = baseMagnitudePercent <= (tolerancePercent + 1e-9);
+    const action = withinToleranceBase ? 'within' : (baseDeltaPercent > 0 ? 'darken' : 'lighten');
+    const clampedMagnitude = Math.min(arrowClampPercent, baseMagnitudePercent);
+    const normalizedMagnitude = arrowClampPercent > 0 ? clampedMagnitude / arrowClampPercent : 0;
+    const direction = withinToleranceBase ? 0 : (baseDeltaPercent > 0 ? 1 : -1);
+    corrections.push({
+      index,
+      inputPercent,
+      inputNormalized,
+      lab: Number(point.lab) || null,
+      measuredSourceNormalized,
+      measuredSourcePercent: measuredSourceNormalized * 100,
+      measuredNormalized: correctedNormalized,
+      correctedNormalized,
+      correctedPercent: correctedNormalized * 100,
+      measuredPercent: correctedNormalized * 100,
+      targetNormalized,
+      targetPercent: targetNormalized * 100,
+      deltaNormalized: baseDeltaNormalized,
+      deltaPercent: baseDeltaPercent,
+      baseDeltaNormalized,
+      baseDeltaPercent,
+      baseMagnitudePercent,
+      clampedMagnitudePercent: clampedMagnitude,
+      normalizedMagnitude,
+      tolerancePercent,
+      arrowClampPercent,
+      maxArrowPercent: arrowClampPercent,
+      action,
+      withinTolerance: withinToleranceBase,
+      direction,
+      isEndpoint: index === 0 || index === (sorted.length - 1)
+    });
+  }
+  return corrections;
+}
+
 export function parseLabData(fileContent, filename, options = {}) {
   try {
     const lines = fileContent.split(/\r?\n/);
@@ -331,23 +468,6 @@ export function parseLabData(fileContent, filename, options = {}) {
 
     dataPoints.sort((a, b) => a.input - b.input);
     const originalDataPoints = dataPoints.map((point) => ({ ...point }));
-
-    const measuredSourceNormalizedList = (() => {
-      if (!originalDataPoints.length) {
-        return [];
-      }
-      if (normalizationMode === LAB_NORMALIZATION_MODES.LSTAR) {
-        const maxLab = Math.max(...originalDataPoints.map(point => point.lab));
-        const minLab = Math.min(...originalDataPoints.map(point => point.lab));
-        const span = Math.max(1e-6, maxLab - minLab);
-        return originalDataPoints.map(point => clamp01((maxLab - point.lab) / span));
-      }
-      const densityValues = originalDataPoints.map(point => cieDensityFromLstar(point.lab));
-      const minDensity = Math.min(...densityValues);
-      const maxDensity = Math.max(...densityValues);
-      const span = Math.max(1e-6, maxDensity - minDensity);
-      return densityValues.map(value => clamp01((value - minDensity) / span));
-    })();
 
     const smoothingPercent = getLabSmoothingPercent();
 
@@ -395,76 +515,15 @@ export function parseLabData(fileContent, filename, options = {}) {
     rawSamples[0] = 0;
     rawSamples[255] = 1;
 
-    const monotonicSamples = enforceMonotonicSamples(rawSamples);
+    const smoothedRaw = smoothPlateauEndCliff(rawSamples);
+    const monotonicSamples = enforceMonotonicSamples(smoothedRaw);
     const previewSamples = monotonicSamples.slice();
 
-    const measurementCorrections = (() => {
-      const tolerancePercent = 1;
-      const arrowClampPercent = 8;
-      const evalFn = (() => {
-        if (helper && typeof helper.evaluate === 'function') {
-          return (t) => helper.evaluate(clamp01(t));
-        }
-        if (helper && typeof helper.createEvaluator === 'function') {
-          const generated = helper.createEvaluator(1);
-          if (typeof generated === 'function') {
-            return (t) => generated(clamp01(t));
-          }
-        }
-        return (t) => clamp01(t);
-      })();
-
-      const corrections = [];
-      for (let index = 0; index < originalDataPoints.length; index += 1) {
-        const point = originalDataPoints[index];
-        if (!point) continue;
-        const inputPercent = Math.max(0, Math.min(100, Number(point.input) || 0));
-        const inputNormalized = clamp01(inputPercent / 100);
-        const correctedValue = evalFn(inputNormalized);
-        const correctedNormalized = Number.isFinite(correctedValue) ? clamp01(correctedValue) : inputNormalized;
-        const measuredSourceNormalized = Number.isFinite(measuredSourceNormalizedList[index])
-          ? measuredSourceNormalizedList[index]
-          : inputNormalized;
-        const targetNormalized = clamp01(targetFn(inputNormalized));
-        const baseDeltaNormalized = targetNormalized - measuredSourceNormalized;
-        const baseDeltaPercent = baseDeltaNormalized * 100;
-        const baseMagnitudePercent = Math.abs(baseDeltaPercent);
-        const withinToleranceBase = baseMagnitudePercent <= (tolerancePercent + 1e-9);
-        const action = withinToleranceBase ? 'within' : (baseDeltaPercent > 0 ? 'darken' : 'lighten');
-        const clampedMagnitude = Math.min(arrowClampPercent, baseMagnitudePercent);
-        const normalizedMagnitude = arrowClampPercent > 0 ? clampedMagnitude / arrowClampPercent : 0;
-        const direction = withinToleranceBase ? 0 : (baseDeltaPercent > 0 ? 1 : -1);
-        corrections.push({
-          index,
-          inputPercent,
-          inputNormalized,
-          lab: Number(point.lab) || null,
-          measuredSourceNormalized,
-          measuredSourcePercent: measuredSourceNormalized * 100,
-          measuredNormalized: correctedNormalized,
-          correctedNormalized,
-          correctedPercent: correctedNormalized * 100,
-          measuredPercent: correctedNormalized * 100,
-          targetNormalized,
-          targetPercent: targetNormalized * 100,
-          deltaNormalized: baseDeltaNormalized,
-          deltaPercent: baseDeltaPercent,
-          baseDeltaNormalized,
-          baseDeltaPercent,
-          baseMagnitudePercent,
-          clampedMagnitudePercent: clampedMagnitude,
-          normalizedMagnitude,
-          tolerancePercent,
-          arrowClampPercent,
-          maxArrowPercent: arrowClampPercent,
-          action,
-          withinTolerance: withinToleranceBase,
-          direction,
-          isEndpoint: index === 0 || index === (originalDataPoints.length - 1)
-        });
-      }
-      return corrections;
-    })();
+    const measurementCorrections = buildMeasurementCorrections(originalDataPoints, {
+      normalizationMode,
+      helper,
+      targetFn
+    });
 
     // smoothingPercent already captured above for helper configuration
 
@@ -487,13 +546,10 @@ export function parseLabData(fileContent, filename, options = {}) {
       getSmoothingControlPoints(smoothingPercent) {
         const sp = Math.max(0, Math.min(600, Number(smoothingPercent) || 0));
         const widen = mapSmoothingPercentToWiden(sp);
-        const widenedInverse = buildInverseEvaluator(widen);
-        const dyn = new Array(256);
-        for (let i = 0; i < 256; i++) {
-            const t = i / 255;
-            dyn[i] = widenedInverse(t);
-        }
-        const monotonicDyn = enforceMonotonicSamples(dyn);
+        const monotonicDyn = rebuildLabSamplesFromOriginal(originalDataPoints, {
+          normalizationMode,
+          widenFactor: widen
+        }) || monotonicSamples;
         const controlPointCount = Math.max(3, 21 - Math.floor(sp / 10));
         const cpY = [];
         const cpX = [];
@@ -585,7 +641,7 @@ export function rebuildLabSamplesFromOriginal(originalDataPoints, options = {}) 
     samples[0] = 0;
     samples[255] = 1;
 
-    return enforceMonotonicSamples(samples);
+    return enforceMonotonicSamples(smoothPlateauEndCliff(samples));
 }
 
 export function applyDefaultLabSmoothingToEntry(entry, options = {}) {

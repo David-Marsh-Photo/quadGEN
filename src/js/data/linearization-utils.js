@@ -243,6 +243,7 @@ export const LinearizationState = {
         this.globalBakedMeta = null;
         this.globalBaselineCurves = null;
         this.globalCorrectedCurves = null;
+        this.globalCorrectedCurvesBase = null;
         this.globalWarnings = [];
         if (!data) {
             this.globalDataSource = null;

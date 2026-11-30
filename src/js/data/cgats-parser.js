@@ -3,13 +3,16 @@
 
 import { DataSpace } from './processing-utils.js';
 import {
+  buildMeasurementCorrections,
   getTargetRelAt,
   parseCgatsNumber,
+  rebuildLabSamplesFromOriginal,
+  smoothPlateauEndCliff,
   tokenizeCgatsLine
 } from './lab-parser.js';
 import { anchorSamplesToUnitRange, enforceMonotonicSamples } from './linearization-utils.js';
 import { buildInkInterpolatorFromMeasurements } from './lab-utils.js';
-import { getLabNormalizationMode } from '../core/lab-settings.js';
+import { getLabNormalizationMode, mapSmoothingPercentToWiden } from '../core/lab-settings.js';
 import { registerDebugNamespace } from '../utils/debug-registry.js';
 import { registerLegacyHelpers } from '../legacy/legacy-helpers.js';
 
@@ -577,8 +580,13 @@ export function parseCGATS17(fileContent, filename, options = {}) {
   samples[0] = 0;
   samples[255] = 1;
 
-  const monotonicSamples = enforceMonotonicSamples(samples);
+  const monotonicSamples = enforceMonotonicSamples(smoothPlateauEndCliff(samples));
   const anchoredSamples = anchorSamplesToUnitRange(monotonicSamples);
+  const measurementCorrections = buildMeasurementCorrections(originalDataPoints, {
+    normalizationMode,
+    helper,
+    targetFn
+  });
 
   return {
     valid: true,
@@ -586,6 +594,7 @@ export function parseCGATS17(fileContent, filename, options = {}) {
     domainMax: 1,
     samples: anchoredSamples,
     originalData: originalDataPoints,
+    measurementCorrections,
     format: `CGATS.17 (${extractionMethod})`,
     measurementSet,
     sourceSpace: DataSpace.SPACE.PRINTER,
@@ -594,15 +603,12 @@ export function parseCGATS17(fileContent, filename, options = {}) {
     measurementIntent: 'positive',
     edited: false,
     getSmoothingControlPoints(smoothingPercent) {
-      const sp = Math.max(0, Math.min(90, Number(smoothingPercent) || 0));
-      const widen = 1 + sp / 100;
-      const widenedInverse = buildInverseEvaluator(widen);
-      const dyn = new Array(256);
-      for (let i = 0; i < 256; i++) {
-        const t = i / 255;
-        dyn[i] = widenedInverse(t);
-      }
-      const monotonicDyn = enforceMonotonicSamples(dyn);
+      const sp = Math.max(0, Math.min(600, Number(smoothingPercent) || 0));
+      const widen = mapSmoothingPercentToWiden(sp);
+      const monotonicDyn = rebuildLabSamplesFromOriginal(originalDataPoints, {
+        normalizationMode,
+        widenFactor: widen
+      }) || anchoredSamples;
       const controlPointCount = Math.max(3, 21 - Math.floor(sp / 10));
       const cpY = [];
       const cpX = [];

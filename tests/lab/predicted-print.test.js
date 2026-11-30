@@ -7,6 +7,7 @@ import {
   applyDefaultLabSmoothingToEntry,
   rebuildLabSamplesFromOriginal
 } from '../../src/js/data/lab-parser.js';
+import { parseCGATS17 } from '../../src/js/data/cgats-parser.js';
 import { buildInkInterpolatorFromMeasurements } from '../../src/js/data/lab-utils.js';
 import { LAB_NORMALIZATION_MODES } from '../../src/js/core/lab-settings.js';
 
@@ -87,5 +88,61 @@ describe('predicted print from a measurement correction', () => {
 
     expect(noiseBand).toBeLessThan(1);
     expect(Math.abs(worstPredictedError(entry, entry.samples).error)).toBeLessThan(1);
+  });
+
+  it('preserves linear identity and non-linear accuracy on partial-range targets (10%-90%)', () => {
+    const linearPartial = [
+      'GRAY\tLAB_L',
+      '10\t90', '30\t70', '50\t50', '70\t30', '90\t10'
+    ].join('\n');
+    const linearEntry = applyDefaultLabSmoothingToEntry(parseLabData(linearPartial, 'linear-partial.txt', LSTAR), LSTAR);
+    for (const idx of [0, 64, 128, 191, 255]) {
+      expect(linearEntry.samples[idx]).toBeCloseTo(idx / 255, 2);
+    }
+
+    const curvedPartial = [
+      'GRAY\tLAB_L',
+      '10\t92', '30\t80', '50\t62', '70\t35', '90\t12'
+    ].join('\n');
+    const curvedEntry = applyDefaultLabSmoothingToEntry(parseLabData(curvedPartial, 'curved-partial.txt', LSTAR), LSTAR);
+    expect(curvedEntry.samples[0]).toBe(0);
+    expect(curvedEntry.samples[255]).toBe(1);
+    // Midpoint target normalized across [10%, 90%] should land near 50% (L*=52 sits between 50%@62 and 70%@35).
+    expect(curvedEntry.samples[128]).toBeGreaterThan(0.5);
+    expect(curvedEntry.samples[128]).toBeLessThan(0.7);
+  });
+
+  it('avoids a sharp end cliff on early-Dmax plateaus while staying monotonic', () => {
+    const plateau = [
+      'GRAY\tLAB_L',
+      '0\t96', '10\t86', '20\t74', '30\t60', '40\t46',
+      '50\t33', '60\t22', '70\t14', '75\t12', '80\t12', '90\t12', '100\t12'
+    ].join('\n');
+    const entry = applyDefaultLabSmoothingToEntry(parseLabData(plateau, 'plateau.txt', LSTAR), LSTAR);
+    expect(entry.samples[255]).toBe(1);
+    for (let i = 1; i < entry.samples.length; i += 1) {
+      expect(entry.samples[i]).toBeGreaterThanOrEqual(entry.samples[i - 1]);
+      expect(entry.samples[i] - entry.samples[i - 1]).toBeLessThan(0.1);
+    }
+  });
+
+  it('responds to smoothing percent across 0-600% in getSmoothingControlPoints for LAB and CGATS', () => {
+    const entry = applyDefaultLabSmoothingToEntry(loadReadings(GRAVURE), LSTAR);
+    const cp0 = entry.getSmoothingControlPoints(0);
+    const cp600 = entry.getSmoothingControlPoints(600);
+    // Both have x=0.5 at midpoint index
+    const mid0 = cp0.samples[Math.floor(cp0.samples.length / 2)];
+    const mid600 = cp600.samples[Math.floor(cp600.samples.length / 2)];
+    expect(Math.abs(mid0 - mid600)).toBeGreaterThan(1e-4);
+
+    const cgatsText = fs.readFileSync(path.resolve('testdata/cgats17_21step_rich.ti3'), 'utf8');
+    const cgatsEntry = parseCGATS17(cgatsText, 'cgats17_21step_rich.ti3', LSTAR);
+    const c90 = cgatsEntry.getSmoothingControlPoints(90);
+    const c600 = cgatsEntry.getSmoothingControlPoints(600);
+    expect(c600.controlPointCount).toBeLessThan(c90.controlPointCount);
+    expect(c600.samples[Math.floor(c600.samples.length / 2)]).not.toBeCloseTo(
+      c90.samples[Math.floor(c90.samples.length / 2)],
+      5
+    );
   });
 });

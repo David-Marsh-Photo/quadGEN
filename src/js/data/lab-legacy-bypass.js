@@ -51,26 +51,38 @@ export function isLabLinearizationData(entry) {
         return false;
     }
 
-    // Primary detection: explicit format marker
-    if (entry.format === 'LAB Data') {
+    const formatLower = typeof entry.format === 'string' ? entry.format.trim().toLowerCase() : '';
+
+    // Exclude explicit non-measurement formats (even if their filename happens to contain "lab")
+    if (formatLower && (
+        formatLower.includes('cube') ||
+        formatLower.includes('lut') ||
+        formatLower.includes('acv') ||
+        formatLower.includes('quad')
+    )) {
+        return false;
+    }
+
+    // Primary detection: explicit measurement format marker
+    if (formatLower && (
+        formatLower.includes('lab') ||
+        formatLower.includes('cgats') ||
+        formatLower.includes('manual')
+    )) {
         if (DEBUG_LAB_BYPASS()) console.log('[LAB BYPASS] Detected via format:', entry.format);
         return true;
     }
 
-    // Secondary detection: filename contains "lab"
-    if (entry.filename && typeof entry.filename === 'string' &&
-        entry.filename.toLowerCase().includes('lab')) {
-        if (DEBUG_LAB_BYPASS()) console.log('[LAB BYPASS] Detected via filename:', entry.filename);
-        return true;
+    // Secondary detection: explicit measurement file extensions
+    if (entry.filename && typeof entry.filename === 'string') {
+        const lowerName = entry.filename.trim().toLowerCase();
+        if (lowerName.endsWith('.lab') || lowerName.endsWith('.ti3') || lowerName.endsWith('.cgats')) {
+            if (DEBUG_LAB_BYPASS()) console.log('[LAB BYPASS] Detected via filename extension:', entry.filename);
+            return true;
+        }
     }
 
-    // Tertiary detection: measurement intent and space combination
-    if (entry.sourceSpace === 'printer' && entry.measurementIntent === 'positive') {
-        if (DEBUG_LAB_BYPASS()) console.log('[LAB BYPASS] Detected via space/intent:', entry.sourceSpace, entry.measurementIntent);
-        return true;
-    }
-
-    // Quaternary detection: originalData contains lab values
+    // Tertiary detection: originalData contains lab values
     if (Array.isArray(entry.originalData) && entry.originalData.length > 0) {
         const hasLabData = entry.originalData.some(point =>
             point && typeof point === 'object' &&
@@ -80,6 +92,12 @@ export function isLabLinearizationData(entry) {
             if (DEBUG_LAB_BYPASS()) console.log('[LAB BYPASS] Detected via originalData structure');
             return true;
         }
+    }
+
+    // Quaternary detection: measurement intent and space combination
+    if (entry.sourceSpace === 'printer' && entry.measurementIntent === 'positive') {
+        if (DEBUG_LAB_BYPASS()) console.log('[LAB BYPASS] Detected via space/intent:', entry.sourceSpace, entry.measurementIntent);
+        return true;
     }
 
     return false;

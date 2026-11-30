@@ -159,6 +159,11 @@ function enforceRising(values, finalFloor = 0) {
   }
   const last = values.length - 1;
   values[last] = Math.max(values[last], clamp01(finalFloor));
+  for (let i = last - 1; i >= 1; i -= 1) {
+    if (values[i] >= values[i + 1]) {
+      values[i] = Math.max(values[0], values[i + 1] - MONOTONIC_EPSILON);
+    }
+  }
   return values;
 }
 
@@ -202,8 +207,14 @@ export function buildInkInterpolatorFromMeasurements(points, options = {}) {
 
   const measuredInk = labs.map((lab) => clamp01(toInk(lab)));
   const positions = groups.map((group) => clamp01(group.input / 100));
+  const minPos = positions[0] ?? 0;
+  const maxPos = positions[positions.length - 1] ?? 1;
+  const posSpan = maxPos - minPos;
+  const isPartialRange = posSpan > 1e-6 && (minPos > 1e-6 || maxPos < 1 - 1e-6);
+  const mapToDomain = (v) => (isPartialRange ? clamp01(minPos + clamp01(v) * posSpan) : clamp01(v));
+  const measuredInkDomain = measuredInk.map(mapToDomain);
 
-  const identityDeviation = measuredInk.reduce((max, value, index) => {
+  const identityDeviation = measuredInkDomain.reduce((max, value, index) => {
     const deviation = Math.abs(value - (positions[index] ?? 0));
     return deviation > max ? deviation : max;
   }, 0);
@@ -245,8 +256,22 @@ export function buildInkInterpolatorFromMeasurements(points, options = {}) {
   function createSpline(widenFactor = baseWidenFactor) {
     const effectiveWiden = Math.max(0.1, Number.isFinite(widenFactor) ? widenFactor : baseWidenFactor);
     const smoothed = smoothPoints(effectiveWiden);
-    const xsPercent = positions.map((p) => p * 100);
-    return createPCHIPSpline(xsPercent, smoothed);
+    const mapped = smoothed.map(mapToDomain);
+    const xsPercent = [];
+    const ys = [];
+    if (isPartialRange && minPos > 1e-6) {
+      xsPercent.push(0);
+      ys.push(0);
+    }
+    for (let i = 0; i < positions.length; i += 1) {
+      xsPercent.push(positions[i] * 100);
+      ys.push(mapped[i]);
+    }
+    if (isPartialRange && maxPos < 1 - 1e-6) {
+      xsPercent.push(100);
+      ys.push(1);
+    }
+    return createPCHIPSpline(xsPercent, ys);
   }
 
   const baseSpline = createSpline(baseWidenFactor);

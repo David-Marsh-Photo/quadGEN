@@ -20,6 +20,28 @@ This changelog follows a concise, user-facing format. Engineering details live i
 ### Docs
 - _Nothing yet._
 
+## [5.3.1] — 2026-11-30
+### Added
+- _Nothing yet._
+
+### Changed
+- _Nothing yet._
+
+### Fixed
+- Toggling Global Linearization off and back on no longer double-applies LAB or manual L* corrections in the default Simple Scaling workflow.
+- Loading a new global LAB file to replace an existing one no longer stacks the new correction on top of the previous file's curves.
+- Changing the Contrast Intent dropdown with an active LAB/CGATS/manual L* dataset now rebuilds the linearization curves instead of only updating the preview and `.quad` header.
+- Measurement spot markers now refresh when switching between perceptual L* and log-density modes, and are now populated for CGATS (`.ti3`) and Manual L* measurements.
+- Partial-range measurement targets (e.g., 10%–90%) preserve linear identity instead of distorting boundaries, and early-Dmax plateaus ease smoothly to 100% without a sharp single-step end cliff.
+- Loading a per-channel LAB file while a global LAB correction is active no longer double-bakes the global correction or clears other channels' corrected curves.
+- LAB and CGATS `getSmoothingControlPoints()` now respond across the full 0–600% smoothing slider range, and `.cube`/`.acv` files with `"lab"` in their filenames are no longer misclassified as LAB measurements.
+
+### Removed
+- _Nothing yet._
+
+### Docs
+- Updated `docs/print_linearization_guide.md` to document noise-band smoothing and input-domain 1D LUT composition as the default linearization pipeline.
+
 ## [5.3.0] — 2026-11-20
 ### Added
 - _Nothing yet._

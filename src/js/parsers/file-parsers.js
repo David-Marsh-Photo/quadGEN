@@ -7,6 +7,7 @@ import { parseQuadFile as parseCanonicalQuadFile } from '../data/quad-parser.js'
 import { anchorSamplesToUnitRange } from '../data/linearization-utils.js';
 import { isCubeEndpointAnchoringEnabled } from '../core/feature-flags.js';
 import {
+    buildMeasurementCorrections,
     parseLabData,
     parseCgatsNumber,
     cieDensityFromLstar,
@@ -794,6 +795,10 @@ export function parseManualLstarData(validation, options = {}) {
             };
         };
 
+        const measurementCorrections = buildMeasurementCorrections(usableData, {
+            normalizationMode
+        });
+
         console.log(`📝 parseManualLstarData: successfully processed ${usableData.length} L* measurements`);
 
         return {
@@ -802,7 +807,7 @@ export function parseManualLstarData(validation, options = {}) {
             filename: `Manual-L-${usableData.length}pts`,
             domainMin: 0,
             domainMax: 1,
-            samples: baseSamples.slice(),
+            samples: (defaultSmoothingPercent > 0 ? previewSamples : baseSamples).slice(),
             baseSamples: baseSamples.slice(),
             rawSamples: (rawSamples || baseSamples).slice(),
             previewSamples: previewSamples.slice(),
@@ -812,6 +817,7 @@ export function parseManualLstarData(validation, options = {}) {
                 lab: point.lab,
                 originalInput: point.originalInput
             })),
+            measurementCorrections,
             sourceSpace: DataSpace.SPACE.PRINTER,
             getSmoothingControlPoints: buildControlPoints
         };

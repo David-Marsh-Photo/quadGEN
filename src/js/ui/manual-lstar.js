@@ -8,6 +8,7 @@ import { updatePreview } from './quad-preview.js';
 import { postLinearizationSummary } from './labtech-summaries.js';
 import { updateFilename, downloadFile } from '../files/file-operations.js';
 import { triggerRevertButtonsUpdate } from './ui-hooks.js';
+import { syncLabSpotMarkerToggleAvailability } from './chart-manager.js';
 import { showStatus } from './status-service.js';
 import { registerDebugNamespace } from '../utils/debug-registry.js';
 import { invokeLegacyHelper } from '../legacy/legacy-helpers.js';
@@ -411,6 +412,7 @@ function applyManualLinearizationState(validation, normalizationMode, correction
   LinearizationState.setGlobalData(normalized, true, { source: 'manual' });
   updateAppState({ linearizationData: normalized, linearizationApplied: true });
   legacyLinearizationBridge.setGlobalState(normalized, true);
+  syncLabSpotMarkerToggleAvailability();
 
   appState.linearizationData = normalized;
   appState.linearizationApplied = true;

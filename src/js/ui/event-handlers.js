@@ -61,7 +61,7 @@ import {
     subscribeLabSmoothingPercent,
     mapSmoothingPercentToWiden
 } from '../core/lab-settings.js';
-import { rebuildLabSamplesFromOriginal } from '../data/lab-parser.js';
+import { buildMeasurementCorrections, rebuildLabSamplesFromOriginal } from '../data/lab-parser.js';
 import { isLabLinearizationData } from '../data/lab-legacy-bypass.js';
 import { isSmartPointDragEnabled, setSmartPointDragEnabled, isAutoRaiseInkLimitsEnabled, setAutoRaiseInkLimitsEnabled } from '../core/feature-flags.js';
 import {
@@ -76,7 +76,6 @@ import {
    DEFAULT_CHANNEL_DENSITIES
 } from '../core/channel-densities.js';
 import { CORRECTION_METHODS, getCorrectionMethod, setCorrectionMethod, subscribeCorrectionMethod } from '../core/correction-method.js';
-import { runSimpleScalingCorrection } from '../core/simple-scaling/index.js';
 
 const globalScope = typeof window !== 'undefined' ? window : globalThis;
 const isBrowser = typeof document !== 'undefined';
@@ -1328,7 +1327,8 @@ function rebuildLabEntryForNormalization(entry) {
         baseSamples: baseSamples.slice(),
         rawSamples: rawSamples.slice(),
         previewSamples: previewSamples.slice(),
-        previewSmoothingPercent: smoothingPercent
+        previewSmoothingPercent: smoothingPercent,
+        measurementCorrections: buildMeasurementCorrections(entry.originalData, { normalizationMode: mode })
     };
 
     if (!Array.isArray(updated.originalSamples)) {
@@ -1338,7 +1338,8 @@ function rebuildLabEntryForNormalization(entry) {
     return updated;
 }
 
-function refreshLinearizationDataForNormalization() {
+function refreshLinearizationDataForNormalization(options = {}) {
+    const silent = !!options?.silent;
     const mode = getLabNormalizationMode();
     const printer = getCurrentPrinter();
     const channels = printer?.channels || [];
@@ -1353,6 +1354,9 @@ function refreshLinearizationDataForNormalization() {
         const previousBakedMeta = typeof LinearizationState.getGlobalBakedMeta === 'function'
             ? LinearizationState.getGlobalBakedMeta()
             : null;
+        const previousBaselineCurves = typeof LinearizationState.getGlobalBaselineCurves === 'function'
+            ? LinearizationState.getGlobalBaselineCurves()
+            : null;
         const updatedEntry = rebuildLabEntryForNormalization(globalData);
         const previousSource = typeof LinearizationState.getGlobalDataSource === 'function'
             ? LinearizationState.getGlobalDataSource()
@@ -1360,6 +1364,9 @@ function refreshLinearizationDataForNormalization() {
         LinearizationState.setGlobalData(updatedEntry, LinearizationState.globalApplied, { source: previousSource });
         if (previousBakedMeta && typeof LinearizationState.setGlobalBakedMeta === 'function') {
             LinearizationState.setGlobalBakedMeta(previousBakedMeta);
+        }
+        if (previousBaselineCurves && typeof LinearizationState.setGlobalBaselineCurves === 'function') {
+            LinearizationState.setGlobalBaselineCurves(previousBaselineCurves);
         }
         updateAppState({
             linearizationData: updatedEntry,
@@ -1818,10 +1825,12 @@ function refreshLinearizationDataForNormalization() {
         }
     }
 
-    const isDensity = mode === LAB_NORMALIZATION_MODES.DENSITY;
-    const modeLabel = isDensity ? 'log-density (optical)' : 'perceptual L*';
-    const extraNote = isDensity ? ' — .quad exports note optical-density mode.' : '';
-    showStatus(`Linearization normalization set to ${modeLabel}${extraNote}`);
+    if (!silent) {
+        const isDensity = mode === LAB_NORMALIZATION_MODES.DENSITY;
+        const modeLabel = isDensity ? 'log-density (optical)' : 'perceptual L*';
+        const extraNote = isDensity ? ' — .quad exports note optical-density mode.' : '';
+        showStatus(`Linearization normalization set to ${modeLabel}${extraNote}`);
+    }
 }
 
 const scheduleNormalizationRefresh = debounce(() => {
@@ -2908,9 +2917,9 @@ function rebaseChannelsToCorrectedCurves(channelNames = [], options = {}) {
         isLabLinearizationData(globalData) &&
         Array.isArray(globalData.originalData) &&
         globalData.originalData.length >= 2;
-    const useSimpleScaling = !!hasLabMeasurement;
-
     const isGlobalSource = options.source === 'globalLoad' || options.source === 'globalToggle';
+    const isPerChannelSource = options.source === 'perChannelLoad';
+    const useSimpleScaling = !isPerChannelSource && !!hasLabMeasurement;
     const globalAppliedState = typeof options.globalAppliedState === 'boolean' ? options.globalAppliedState : undefined;
     const useOriginalBaseline = !!options.useOriginalBaseline;
     const skipScaleBaselineUpdate = !!options.skipScaleBaselineUpdate;
@@ -3084,7 +3093,7 @@ function rebaseChannelsToCorrectedCurves(channelNames = [], options = {}) {
     }
 
     let compositeSessionActive = false;
-    if (!useSimpleScaling) {
+    if (!useSimpleScaling && !isPerChannelSource) {
         compositeSessionActive = compositeEligible && beginCompositeLabRedistribution({
             channelNames: channelContexts.map((ctx) => ctx.channelName),
             endValues: endValuesMap,
@@ -3103,6 +3112,7 @@ function rebaseChannelsToCorrectedCurves(channelNames = [], options = {}) {
 
     loadedData.plotBaseCurves = {};
     const pendingEntries = [];
+    const applyGlobalDuringRebase = !useSimpleScaling && !isPerChannelSource;
 
     channelContexts.forEach((ctx) => {
         const preferOriginalBaseline = useOriginalBaseline && Array.isArray(loadedData?.originalCurves?.[ctx.channelName]);
@@ -3110,7 +3120,7 @@ function rebaseChannelsToCorrectedCurves(channelNames = [], options = {}) {
             ? { preferOriginalBaseline: true, forceSmartApplied: false }
             : undefined;
 
-        const curve = make256(ctx.currentEnd, ctx.channelName, !useSimpleScaling, make256Options);
+        const curve = make256(ctx.currentEnd, ctx.channelName, applyGlobalDuringRebase, make256Options);
         pendingEntries.push({
             ...ctx,
             curve: Array.isArray(curve) ? curve.slice() : []
@@ -3133,93 +3143,36 @@ function rebaseChannelsToCorrectedCurves(channelNames = [], options = {}) {
         return;
     }
 
-    let simpleScalingResult = null;
     if (useSimpleScaling && compositeEligible && Array.isArray(globalData?.originalData)) {
         try {
-            const resolution = Array.isArray(pendingEntries[0]?.curve) ? pendingEntries[0].curve.length : 256;
-            const channelMap = {};
-            pendingEntries.forEach((entry) => {
-                channelMap[entry.channelName] = {
-                    samples: Array.isArray(entry.curve) ? entry.curve.slice() : [],
-                    endValue: Number(entry.currentEnd) || 0,
-                    enabled: true
-                };
-            });
-            const densityWeights = {};
-            pendingEntries.forEach((entry) => {
-                const resolved = getResolvedDensity(entry.channelName);
-                densityWeights[entry.channelName] = Number.isFinite(resolved?.value) ? resolved.value : 0;
-            });
-            const allowCeilingLift = isAutoRaiseInkLimitsEnabled();
-            simpleScalingResult = runSimpleScalingCorrection({
-                measurements: globalData.originalData,
-                channels: channelMap,
-                densityWeights,
-                options: {
-                    resolution,
-                    allowCeilingLift,
-                    maxLiftPercent: allowCeilingLift ? 0.15 : 0,
-                    residualThreshold: 0.01,
-                    maxIterations: 2,
-                    residualIntensity: 0.35,
-                    blendPercent: 100
-                }
-            });
-
             const correctedCurves = {};
             pendingEntries.forEach((entry) => {
-                const channelResult = simpleScalingResult.channels?.[entry.channelName];
-                if (!channelResult) {
-                    if (typeof DEBUG_LOGS !== 'undefined' && DEBUG_LOGS) {
-                        console.log('[SimpleScaling] No channelResult for', entry.channelName);
-                    }
-                    return;
-                }
                 // The loaded curve stays the baseline (entry.curve is left as is).
-                // Rendering and export apply the measurement correction to it,
-                // so writing the simple-scaled samples here would apply the
-                // same readings twice. Simple scaling only contributes its
-                // metadata and residual warning.
-
-                // Generate LAB-corrected curves by calling make256 WITH linearization applied
-                // These are what should be stored as "corrected curves" (what you'd see at 100% gain)
+                // Rendering and export apply the measurement correction once via make256.
+                // Generate LAB-corrected curves here for 100% correction gain blending.
                 const labCorrected = make256(entry.currentEnd, entry.channelName, true, undefined);
                 correctedCurves[entry.channelName] = Array.isArray(labCorrected) ? labCorrected.slice() : entry.curve.slice();
-
-                if (typeof DEBUG_LOGS !== 'undefined' && DEBUG_LOGS && entry.channelName === 'K') {
-                    console.log('[SimpleScaling] simple-scaled samples for K:', channelResult.samples?.slice(0, 10));
-                    console.log('[SimpleScaling] LAB-corrected for K:', labCorrected?.slice(0, 10));
-                }
             });
 
-            if (typeof DEBUG_LOGS !== 'undefined' && DEBUG_LOGS) {
-                const K_preview = correctedCurves.K?.slice(0, 10);
-                console.log('[SimpleScaling] About to set corrected curves - K first 10:', K_preview);
-            }
             if (LinearizationState && typeof LinearizationState.setGlobalCorrectedCurves === 'function') {
                 LinearizationState.setGlobalCorrectedCurves(correctedCurves);
-                if (typeof DEBUG_LOGS !== 'undefined' && DEBUG_LOGS) {
-                    const K_preview = correctedCurves.K?.slice(0, 10);
-                    console.log('[SimpleScaling] Set corrected curves at line 3432 - K first 10:', K_preview);
-                }
             }
-            // NOTE: Do NOT set baked metadata here during LAB load
-            // Baked metadata should only be set when user explicitly bakes corrections into Smart Curves
-            // Setting it here causes 100% correction gain to skip corrections (bug fix 2025-10-29)
             if (LinearizationState) {
                 LinearizationState.globalPeakIndices = null;
                 LinearizationState.setCompositeCoverageSummary?.(null);
                 LinearizationState.getCompositeDensityProfile = () => null;
                 LinearizationState.getCompositeCoverageSummary = () => null;
             }
-            loadedData.simpleScalingSummary = simpleScalingResult.metadata;
+            if (loadedData.simpleScalingSummary) {
+                delete loadedData.simpleScalingSummary;
+            }
             loadedData.correctionMethod = CORRECTION_METHODS.SIMPLE_SCALING;
         } catch (simpleErr) {
-            console.warn('[SimpleScaling] Failed to compute simple scaling correction:', simpleErr);
+            console.warn('[SimpleScaling] Failed to capture corrected curves:', simpleErr);
         }
-    } else if (useSimpleScaling) {
+    } else if (simpleScalingPreferred && hasLabMeasurement) {
         loadedData.correctionMethod = CORRECTION_METHODS.SIMPLE_SCALING;
-    } else {
+    } else if (!isPerChannelSource) {
         loadedData.correctionMethod = CORRECTION_METHODS.DENSITY_SOLVER;
         if (loadedData.simpleScalingSummary) {
             delete loadedData.simpleScalingSummary;
@@ -3232,10 +3185,6 @@ function rebaseChannelsToCorrectedCurves(channelNames = [], options = {}) {
     }
 
     let pendingWarnings = [];
-
-    if (simpleScalingResult?.metadata?.residual?.max && simpleScalingResult.metadata.residual.max > 0.05) {
-        pendingWarnings.push(`Simple scaling residual exceeds ${(simpleScalingResult.metadata.residual.max * 100).toFixed(1)}% in parts of the range.`);
-    }
 
     if (compositeSessionActive) {
         const compositeResult = finalizeCompositeLabRedistribution();
@@ -3421,6 +3370,36 @@ function rebaseChannelsToCorrectedCurves(channelNames = [], options = {}) {
             }
         }
     });
+
+    if (isPerChannelSource && hasLabMeasurement && compositeEligible && LinearizationState) {
+        try {
+            const baselineMap = LinearizationState.getGlobalBaselineCurves?.() || {};
+            const correctedSource = LinearizationState.globalCorrectedCurvesBase || LinearizationState.getGlobalCorrectedCurves?.() || {};
+            const correctedMap = {};
+            Object.entries(correctedSource).forEach(([name, curve]) => {
+                if (Array.isArray(curve)) {
+                    correctedMap[name] = curve.slice();
+                }
+            });
+            pendingEntries.forEach((entry) => {
+                if (Array.isArray(entry.curve)) {
+                    baselineMap[entry.channelName] = entry.curve.slice();
+                }
+                const labCorrected = make256(entry.currentEnd, entry.channelName, true, undefined);
+                correctedMap[entry.channelName] = Array.isArray(labCorrected)
+                    ? labCorrected.slice()
+                    : (Array.isArray(entry.curve) ? entry.curve.slice() : []);
+            });
+            if (typeof LinearizationState.setGlobalBaselineCurves === 'function') {
+                LinearizationState.setGlobalBaselineCurves(baselineMap);
+            }
+            if (typeof LinearizationState.setGlobalCorrectedCurves === 'function') {
+                LinearizationState.setGlobalCorrectedCurves(correctedMap);
+            }
+        } catch (mergeErr) {
+            console.warn('[SimpleScaling] Failed to merge per-channel update into global curves:', mergeErr);
+        }
+    }
 
     if (!compositeSessionActive) {
         pendingWarnings = collectCurveWarnings(pendingEntries);
@@ -4697,6 +4676,7 @@ function initializeFileHandlers() {
             const applied = !!enabled;
             LinearizationState.globalApplied = applied;
             globalData.applied = applied;
+            globalScope.invalidateMake256Cache?.();
 
             if (isBrowser) {
                 globalScope.linearizationApplied = applied;
@@ -4746,8 +4726,24 @@ function initializeFileHandlers() {
                 : getLabSmoothingPercent();
             let usedSnapshot = false;
 
+            const activeMethod = getAppState?.()?.correctionMethod || getCorrectionMethod();
+            const isSimpleLabMode = activeMethod === CORRECTION_METHODS.SIMPLE_SCALING
+                && currentGlobalData
+                && isLabLinearizationData(currentGlobalData);
+
             if (channels.length) {
-                if (applied) {
+                if (isSimpleLabMode) {
+                    if (applied) {
+                        if (correctedSnapshot) {
+                            // Keep loadedData.curves as baseline; make256 applies the LAB LUT once during rendering/export.
+                            usedSnapshot = true;
+                        }
+                    } else if (baselineSnapshot) {
+                        usedSnapshot = applyCurveSnapshot(baselineSnapshot, {
+                            skipScaleBaselineUpdate: true
+                        });
+                    }
+                } else if (applied) {
                     if (correctedSnapshot) {
                         usedSnapshot = applyCurveSnapshot(correctedSnapshot, {
                             skipScaleBaselineUpdate: true
@@ -4770,7 +4766,7 @@ function initializeFileHandlers() {
                         globalAppliedState: applied,
                         skipScaleBaselineUpdate: true
                     });
-                } else if (applied && typeof LinearizationState.setGlobalCorrectedCurves === 'function') {
+                } else if (applied && !isSimpleLabMode && typeof LinearizationState.setGlobalCorrectedCurves === 'function') {
                     try {
                         const loadedData = getLoadedQuadData?.();
                         if (loadedData?.curves) {
@@ -6504,6 +6500,18 @@ function setContrastIntent(id, params = {}, source = 'preset') {
     updateAppState({ contrastIntent: intent });
     if (isBrowser) {
         globalScope.contrastIntent = intent;
+    }
+
+    const globalData = LinearizationState.getGlobalData?.();
+    const hasGlobalLab = !!(globalData && isLabLinearizationData(globalData));
+    const channels = getCurrentPrinter()?.channels || [];
+    const hasPerChannelLab = channels.some((channelName) => {
+        const entry = LinearizationState.getPerChannelData?.(channelName);
+        return !!(entry && isLabLinearizationData(entry));
+    });
+
+    if (hasGlobalLab || hasPerChannelLab) {
+        refreshLinearizationDataForNormalization({ silent: true });
     }
 
     if (typeof updateIntentDropdownState === 'function') {
