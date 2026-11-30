@@ -16,10 +16,9 @@ import { getLegacyLinearizationBridge } from '../legacy/linearization-bridge.js'
 import { getLabNormalizationMode, setLabNormalizationMode, isDensityNormalizationEnabled, LAB_NORMALIZATION_MODES } from '../core/lab-settings.js';
 import { parseManualLstarData as coreParseManualLstarData } from '../parsers/file-parsers.js';
 import { maybeAutoRaiseInkLimits } from '../core/auto-raise-on-import.js';
-import { getStateManager } from '../core/state-manager.js';
-import { getHistoryManager } from '../core/history-manager.js';
+import { getHistoryManager, syncGlobalHistoryState } from '../core/history-manager.js';
 import { reapplyCurrentGlobalScale } from '../core/scaling-utils.js';
-import { restoreOriginalCurvesForGlobalReplacement } from './event-handlers.js';
+import { dropPrintBlackSource, restoreOriginalCurvesForGlobalReplacement, setLimitsEdited } from './event-handlers.js';
 import { createDialogFocusController } from './dialog-focus.js';
 import {
   lstarToHex,
@@ -372,29 +371,6 @@ function removeRow() {
   updateRows();
 }
 
-function syncGlobalHistoryState() {
-  const manager = getStateManager();
-  const data = LinearizationState.getGlobalData?.() || null;
-  const applied = !!(data && LinearizationState.globalApplied);
-  const displayFilename = elements.globalLinearizationFilename?.textContent?.trim()
-    || data?.filename
-    || '';
-  const details = elements.globalLinearizationDetails?.textContent || '';
-  const tooltip = elements.globalLinearizationBtn?.getAttribute('data-tooltip') || '';
-
-  manager.batch({
-    'linearization.global.data': data,
-    'linearization.global.applied': applied,
-    'linearization.global.enabled': applied,
-    'linearization.global.baked': LinearizationState.getGlobalBakedMeta?.() || null,
-    'linearization.global.source': LinearizationState.getGlobalDataSource?.() || null,
-    'linearization.global.filename': displayFilename,
-    'linearization.global.details': details,
-    'linearization.global.tooltip': tooltip,
-    'ui.filenames.globalLinearization': displayFilename
-  }, { skipHistory: true });
-}
-
 function handleCountInput(event) {
   const nextValue = parseInt(event.target.value, 10);
   if (Number.isFinite(nextValue) && nextValue >= MIN_ROWS && nextValue <= MAX_ROWS) {
@@ -417,6 +393,7 @@ function applyManualLinearizationState(validation, normalizationMode, correction
   appState.linearizationData = normalized;
   appState.linearizationApplied = true;
 
+  dropPrintBlackSource();
   restoreOriginalCurvesForGlobalReplacement();
   reapplyCurrentGlobalScale({ skipHistory: true, reason: 'manualLstarApply' });
 
@@ -497,6 +474,7 @@ function applyManualLinearizationState(validation, normalizationMode, correction
     ? validation.measuredPairs.map((pair) => clampPatchPercent(pair.x)).filter((value) => value !== null)
     : [];
   persistLayout(validation.values.length, patchPercents);
+  setLimitsEdited(false);
 
   hideModal();
 

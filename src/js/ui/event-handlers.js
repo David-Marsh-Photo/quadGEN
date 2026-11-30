@@ -25,7 +25,7 @@ import {
 } from './chart-manager.js';
 import { setInkLoadThreshold, getInkLoadThreshold } from '../core/ink-load.js';
 import { clearLightBlockingCache } from '../core/light-blocking.js';
-import { getCurrentScale, reapplyCurrentGlobalScale, updateScaleBaselineForChannel as updateScaleBaselineForChannelCore } from '../core/scaling-utils.js';
+import { getCurrentScale, reapplyCurrentGlobalScale, restoreScalingState, updateScaleBaselineForChannel as updateScaleBaselineForChannelCore } from '../core/scaling-utils.js';
 import scalingCoordinator from '../core/scaling-coordinator.js';
 import { updateCompactChannelsList, updateChannelCompactState, updateNoChannelsMessage } from './compact-channels.js';
 import { registerChannelRow, getChannelRow } from './channel-registry.js';
@@ -38,7 +38,9 @@ import { getTargetRelAt } from '../data/lab-parser.js';
 import { postLinearizationSummary } from './labtech-summaries.js';
 import { updatePreview } from './quad-preview.js';
 import { getPreset, canApplyIntentRemap, updateIntentDropdownState } from './intent-system.js';
-import { getHistoryManager } from '../core/history-manager.js';
+import { getHistoryManager, syncGlobalHistoryState } from '../core/history-manager.js';
+import { buildPrintBlackEntry, cropCurvesToBlack } from '../core/print-black.js';
+import { formatIgnored, formatStep, initializePrintBlackControls } from './print-black-controls.js';
 import { clamp01, createPCHIPSpline } from '../math/interpolation.js';
 import {
     updateRevertButtonsState,
@@ -2614,8 +2616,10 @@ function initializeChannelRowHandlers() {
         const target = e.target;
 
         if (target.classList.contains('percent-input')) {
+            setLimitsEdited(true);
             handlePercentInput(target, { commit: true });
         } else if (target.classList.contains('end-input')) {
+            setLimitsEdited(true);
             handleEndInput(target, { commit: true });
         }
     });
@@ -3672,6 +3676,99 @@ export function restoreOriginalCurvesForGlobalReplacement() {
     return originalChannels;
 }
 
+const maxOfCurve = (curve) => curve.reduce((max, value) => Math.max(max, value), 0);
+
+// A freshly loaded quad cropped at `blackInput`. `source` is the quad as the user loaded it
+// (or the copy kept by an earlier Print black), so crops never stack.
+function buildPrintBlackQuad(source, blackInput) {
+    const curves = cropCurvesToBlack(source.originalCurves, blackInput);
+    const ends = Object.fromEntries(Object.entries(curves).map(([name, curve]) => [name, maxOfCurve(curve)]));
+    const { channels, filename } = source;
+    const quad = {
+        channels,
+        filename,
+        values: channels?.map((name) => ends[name] ?? 0),
+        curves,
+        originalCurves: cropCurvesToBlack(curves, 100),
+        baselineEnd: { ...ends },
+        _originalBaselineEnd: { ...ends }
+    };
+    if (blackInput < 100) {
+        quad._printBlackSource = {
+            channels,
+            filename,
+            originalCurves: cropCurvesToBlack(source.originalCurves, 100),
+            cropped: true
+        };
+    }
+    return quad;
+}
+
+// Global Scale remembers unscaled channel ends, so it has to follow a change of quad.
+function setScaleBaselines(baselineEnd) {
+    const active = Object.entries(baselineEnd).filter(([, end]) => end > 0);
+    restoreScalingState({ percent: getCurrentScale(), baselines: Object.fromEntries(active) });
+}
+
+function installPrintBlackQuad(source, blackInput) {
+    const quad = buildPrintBlackQuad(source, blackInput);
+    setLoadedQuadData(quad);
+    setScaleBaselines(quad._originalBaselineEnd);
+}
+
+// Restore the quad as loaded before another measurement replaces the one Print black came from.
+export function dropPrintBlackSource() {
+    const source = getLoadedQuadData?.()?._printBlackSource;
+    if (source) {
+        installPrintBlackQuad(source, 100);
+    }
+}
+
+// Set when the user changes or disables a channel limit after loading a measurement.
+export function setLimitsEdited(edited) {
+    const loadedData = getLoadedQuadData?.();
+    if (loadedData) {
+        loadedData._limitsEdited = edited;
+    }
+}
+
+// What a rebuild from the loaded quad would throw away, in the user's words.
+function listPrintBlackDiscards(loadedData) {
+    const discards = [];
+    if (computeGlobalRevertState().hasSmartEdits) {
+        discards.push('Smart edits');
+    }
+    if (loadedData?._limitsEdited) {
+        discards.push('ink-limit changes');
+    }
+    if (Object.values(LinearizationState.perChannelData || {}).some(Boolean)) {
+        discards.push('per-channel corrections');
+    }
+    return discards;
+}
+
+// Switch between the cropped quad (correction on) and the quad as loaded (correction off).
+function usePrintBlackSource(cropped) {
+    const loadedData = getLoadedQuadData?.();
+    const source = loadedData?._printBlackSource;
+    const black = LinearizationState.getGlobalData?.()?.printBlack;
+    if (!source || !black || source.cropped === cropped) return;
+
+    const { curves, baselineEnd } = buildPrintBlackQuad(source, cropped ? black.input : 100);
+    source.cropped = cropped;
+    loadedData.originalCurves = cropCurvesToBlack(curves, 100);
+    loadedData._originalBaselineEnd = { ...baselineEnd };
+    loadedData.plotBaseCurves = cropCurvesToBlack(curves, 100);
+    loadedData.plotBaseCurvesBaseline = cropCurvesToBlack(curves, 100);
+    ['_plotSmoothingOriginalCurves', '_plotSmoothingOriginalEnds', '_plotSmoothingBaselineCurves',
+        '_zeroSmoothingCurves', '_zeroSmoothingSignature', '_zeroSmoothingRestored']
+        .forEach((key) => { delete loadedData[key]; });
+    setScaleBaselines(baselineEnd);
+    restoreOriginalCurvesForGlobalReplacement();
+    reapplyCurrentGlobalScale({ skipHistory: true, reason: 'printBlackToggle' });
+    LinearizationState.setGlobalBaselineCurves(curves);
+}
+
 function applyCurveSnapshot(curveMap = {}, options = {}) {
     if (!curveMap || typeof curveMap !== 'object') {
         return false;
@@ -4676,6 +4773,7 @@ function initializeFileHandlers() {
             const applied = !!enabled;
             LinearizationState.globalApplied = applied;
             globalData.applied = applied;
+            usePrintBlackSource(applied);
             globalScope.invalidateMake256Cache?.();
 
             if (isBrowser) {
@@ -4808,6 +4906,229 @@ function initializeFileHandlers() {
             showStatus(applied ? 'Global correction enabled' : 'Global correction disabled');
         };
 
+        // Shared by the file loader and Print black, so both leave the app in the same state.
+        const applyGlobalCorrectionEntry = (normalized, { label, source = 'external' }) => {
+            // Use LinearizationState for modular system
+            LinearizationState.setGlobalData(normalized, true, { source });
+            setGlobalBakedState(null, { skipHistory: true });
+            updateAppState({ linearizationData: normalized, linearizationApplied: true });
+            syncLabSpotMarkersToggle();
+
+            try {
+                restoreOriginalCurvesForGlobalReplacement();
+            } catch (resetErr) {
+                console.warn('Failed to restore original curves before applying new global linearization:', resetErr);
+            }
+
+            try {
+                reapplyCurrentGlobalScale({ skipHistory: true, reason: 'globalLinearizationLoad' });
+            } catch (scaleErr) {
+                console.warn('[GLOBAL LOAD] Failed to reapply existing global scale:', scaleErr);
+            }
+
+            maybeAutoRaiseInkLimits(normalized, {
+                scope: 'global',
+                label: 'global correction',
+                source: 'global-linearization'
+            });
+
+            if (isEditModeEnabled()) {
+                refreshSmartCurvesFromMeasurements();
+            }
+
+            // Also store in legacy window variables for compatibility
+            if (isBrowser) {
+                globalScope.linearizationData = normalized;
+                globalScope.linearizationApplied = true;
+            }
+
+            // Update the filename display element for status bar
+            if (elements.globalLinearizationFilename) {
+                elements.globalLinearizationFilename.textContent = label;
+            }
+
+            if (elements.globalLinearizationDetails) {
+                const countLabel = getBasePointCountLabel(normalized);
+                const formatToken = String(normalized.format || '')
+                    .split(' ')
+                    .filter(Boolean)
+                    .shift() || '';
+                const formatLabel = formatToken ? formatToken.toUpperCase() : '';
+                const detailParts = [];
+                if (countLabel) detailParts.push(countLabel);
+                if (formatLabel) detailParts.push(`(${formatLabel})`);
+                elements.globalLinearizationDetails.textContent = detailParts.length
+                    ? ` - ${detailParts.join(' ')}`
+                    : '';
+            }
+
+            if (elements.globalLinearizationBtn) {
+                const countLabel = getBasePointCountLabel(normalized);
+                elements.globalLinearizationBtn.setAttribute('data-tooltip', `Loaded: ${label} (${countLabel})`);
+            }
+
+            if (elements.globalLinearizationToggle) {
+                elements.globalLinearizationToggle.disabled = false;
+                elements.globalLinearizationToggle.checked = true;
+                elements.globalLinearizationToggle.setAttribute('aria-checked', 'true');
+            }
+
+            if (elements.globalLinearizationInfo) {
+                elements.globalLinearizationInfo.classList.remove('hidden');
+            }
+
+            if (elements.globalLinearizationHint) {
+                elements.globalLinearizationHint.classList.add('hidden');
+            }
+
+            // Note: Revert button state is managed by updateRevertButtonsState()
+            try { updateRevertButtonsState(); } catch (err) { /* ignore */ }
+
+            if (typeof globalScope.updateInterpolationControls === 'function') {
+                try { globalScope.updateInterpolationControls(); } catch (err) { /* ignore */ }
+            }
+
+            // CRITICAL: Capture baseline curves BEFORE first chart update
+            // This ensures correction gain at 100% uses the correct baseline
+            try {
+                const baselineData = getLoadedQuadData?.();
+                if (baselineData) {
+                    const originalCurves = baselineData.originalCurves;
+                    if (originalCurves && typeof LinearizationState.setGlobalBaselineCurves === 'function') {
+                        const clonedOriginal = {};
+                        Object.keys(originalCurves).forEach((name) => {
+                            const curve = originalCurves[name];
+                            if (Array.isArray(curve)) {
+                                clonedOriginal[name] = curve.slice();
+                            }
+                        });
+                        if (Object.keys(clonedOriginal).length) {
+                            LinearizationState.setGlobalBaselineCurves(clonedOriginal);
+                        }
+                    } else {
+                        const baselineSnapshot = cloneBaselineCurvesFromLoadedData(baselineData);
+                        if (baselineSnapshot) {
+                            LinearizationState.setGlobalBaselineCurves(baselineSnapshot);
+                        }
+                    }
+                }
+                if (baselineData) {
+                    delete baselineData.rebasedCurves;
+                    delete baselineData.rebasedSources;
+                }
+            } catch (snapshotErr) {
+                console.warn('Failed to capture global baseline snapshot:', snapshotErr);
+            }
+
+            // Update chart to reflect changes
+            updateInkChart();
+
+            // Update session status to show the loaded file
+            if (typeof updateSessionStatus === 'function') {
+                updateSessionStatus();
+            }
+
+            try {
+                postLinearizationSummary();
+            } catch (summaryErr) {
+                if (typeof DEBUG_LOGS !== 'undefined' && DEBUG_LOGS) {
+                    console.warn('[LabTechSummary] Failed to post summary after global load:', summaryErr);
+                }
+            }
+            updateCoverageIndicators();
+
+            console.log('✅ Global linearization applied successfully');
+
+            const countLabel = getBasePointCountLabel(normalized);
+            showStatus(`Loaded global correction: ${label} (${countLabel})`);
+
+            // NOTE: Do NOT clear corrected curves here
+            // Simple scaling correction has already set them during updateInkChart()
+            // Clearing here breaks 100% correction gain (bug fix 2025-10-29)
+
+            applyGlobalLinearizationToggle(true);
+
+            if (getLabSmoothingPercent() <= 0) {
+                const restored = restoreZeroSmoothingSnapshot(normalized.filename);
+                if (!restored) {
+                    storeZeroSmoothingSnapshot(normalized.filename);
+                }
+            } else {
+                const dataForReset = getLoadedQuadData?.();
+                if (dataForReset) {
+                    delete dataForReset._zeroSmoothingCurves;
+                    delete dataForReset._zeroSmoothingSignature;
+                    delete dataForReset._zeroSmoothingRestored;
+                }
+            }
+
+            try {
+                refreshLinearizationDataForNormalization();
+            } catch (refreshErr) {
+                console.warn('Failed to refresh normalization after loading global linearization:', refreshErr);
+            }
+
+            setLimitsEdited(false);
+        };
+
+        // Runs `change` as one undo step, restoring everything if it throws.
+        const runSnapshotTransaction = (description, change) => {
+            const history = getHistoryManager();
+            syncGlobalHistoryState();
+            const transactionId = history.beginTransaction(description);
+            try {
+                history.captureState(`Before: ${description}`);
+                change();
+                syncGlobalHistoryState();
+                history.captureState(`After: ${description}`);
+                history.commit(transactionId);
+            } catch (error) {
+                if (history.activeTransaction?.id === transactionId) {
+                    history.rollback(transactionId);
+                }
+                throw error;
+            }
+        };
+
+        const applyPrintBlack = (blackInput) => {
+            const entry = LinearizationState.getGlobalData?.();
+            const loadedData = getLoadedQuadData?.();
+            const source = loadedData?._printBlackSource || loadedData;
+            const rebased = buildPrintBlackEntry(entry, blackInput);
+            if (!rebased || !source?.originalCurves) {
+                showStatus('Load the .quad this print was made with before setting print black.');
+                return;
+            }
+            const discards = listPrintBlackDiscards(loadedData);
+            if (discards.length && !globalScope.confirm(
+                `Changing print black rebuilds the curves from the loaded quad and discards your ${discards.join(' and ')}. Continue?`
+            )) {
+                return;
+            }
+
+            const black = rebased.printBlack;
+            try {
+                runSnapshotTransaction('Set print black', () => {
+                    installPrintBlackQuad(source, black ? black.input : 100);
+                    applyGlobalCorrectionEntry(rebuildLabEntryForNormalization(rebased), {
+                        label: rebased.format === 'Manual L* Entry' ? rebased.format : rebased.filename,
+                        source: LinearizationState.getGlobalDataSource?.() || 'external'
+                    });
+                    if (getLabSmoothingPercent() <= 0) {
+                        restoreZeroSmoothingSnapshot(rebased.filename);
+                    }
+                    updatePreview();
+                });
+                showStatus(black
+                    ? `Print black set to ${formatStep(black.input)} (L* ${black.lab.toFixed(2)}). ${formatIgnored(black.ignored)}`
+                    : 'Print black reset to 100%');
+            } catch (error) {
+                console.error('Error setting print black:', error);
+                showStatus(`Error setting print black: ${error.message}`);
+            }
+        };
+        initializePrintBlackControls(applyPrintBlack);
+
         // Global linearization file input change handler
         if (elements.linearizationFile) {
             elements.linearizationFile.addEventListener('change', async (e) => {
@@ -4837,165 +5158,8 @@ function initializeFileHandlers() {
                             CurveHistory.captureState('Before: Load Global Linearization');
                         }
 
-                        // Use LinearizationState for modular system
-                        LinearizationState.setGlobalData(normalized, true, { source: 'external' });
-                        setGlobalBakedState(null, { skipHistory: true });
-                        updateAppState({ linearizationData: normalized, linearizationApplied: true });
-                        syncLabSpotMarkersToggle();
-
-                        try {
-                            restoreOriginalCurvesForGlobalReplacement();
-                        } catch (resetErr) {
-                            console.warn('Failed to restore original curves before applying new global linearization:', resetErr);
-                        }
-
-                        try {
-                            reapplyCurrentGlobalScale({ skipHistory: true, reason: 'globalLinearizationLoad' });
-                        } catch (scaleErr) {
-                            console.warn('[GLOBAL LOAD] Failed to reapply existing global scale:', scaleErr);
-                        }
-
-                        maybeAutoRaiseInkLimits(normalized, {
-                            scope: 'global',
-                            label: 'global correction',
-                            source: 'global-linearization'
-                        });
-
-                        if (isEditModeEnabled()) {
-                            refreshSmartCurvesFromMeasurements();
-                        }
-
-                        // Also store in legacy window variables for compatibility
-                        if (isBrowser) {
-                            globalScope.linearizationData = normalized;
-                            globalScope.linearizationApplied = true;
-                        }
-
-                        // Update the filename display element for status bar
-                        if (elements.globalLinearizationFilename) {
-                            elements.globalLinearizationFilename.textContent = file.name;
-                        }
-
-                        if (elements.globalLinearizationDetails) {
-                            const countLabel = getBasePointCountLabel(normalized);
-                            const formatToken = String(normalized.format || '')
-                                .split(' ')
-                                .filter(Boolean)
-                                .shift() || '';
-                            const formatLabel = formatToken ? formatToken.toUpperCase() : '';
-                            const detailParts = [];
-                            if (countLabel) detailParts.push(countLabel);
-                            if (formatLabel) detailParts.push(`(${formatLabel})`);
-                            elements.globalLinearizationDetails.textContent = detailParts.length
-                                ? ` - ${detailParts.join(' ')}`
-                                : '';
-                        }
-
-                        if (elements.globalLinearizationBtn) {
-                            const countLabel = getBasePointCountLabel(normalized);
-                            elements.globalLinearizationBtn.setAttribute('data-tooltip', `Loaded: ${file.name} (${countLabel})`);
-                        }
-
-                        if (elements.globalLinearizationToggle) {
-                            elements.globalLinearizationToggle.disabled = false;
-                            elements.globalLinearizationToggle.checked = true;
-                            elements.globalLinearizationToggle.setAttribute('aria-checked', 'true');
-                        }
-
-                        if (elements.globalLinearizationInfo) {
-                            elements.globalLinearizationInfo.classList.remove('hidden');
-                        }
-
-                        if (elements.globalLinearizationHint) {
-                            elements.globalLinearizationHint.classList.add('hidden');
-                        }
-
-                        // Note: Revert button state is managed by updateRevertButtonsState()
-                        try { updateRevertButtonsState(); } catch (err) { /* ignore */ }
-
-                        if (typeof globalScope.updateInterpolationControls === 'function') {
-                            try { globalScope.updateInterpolationControls(); } catch (err) { /* ignore */ }
-                        }
-
-                        // CRITICAL: Capture baseline curves BEFORE first chart update
-                        // This ensures correction gain at 100% uses the correct baseline
-                        try {
-                            const baselineData = getLoadedQuadData?.();
-                            if (baselineData) {
-                                const originalCurves = baselineData.originalCurves;
-                                if (originalCurves && typeof LinearizationState.setGlobalBaselineCurves === 'function') {
-                                    const clonedOriginal = {};
-                                    Object.keys(originalCurves).forEach((name) => {
-                                        const curve = originalCurves[name];
-                                        if (Array.isArray(curve)) {
-                                            clonedOriginal[name] = curve.slice();
-                                        }
-                                    });
-                                    if (Object.keys(clonedOriginal).length) {
-                                        LinearizationState.setGlobalBaselineCurves(clonedOriginal);
-                                    }
-                                } else {
-                                    const baselineSnapshot = cloneBaselineCurvesFromLoadedData(baselineData);
-                                    if (baselineSnapshot) {
-                                        LinearizationState.setGlobalBaselineCurves(baselineSnapshot);
-                                    }
-                                }
-                            }
-                            if (baselineData) {
-                                delete baselineData.rebasedCurves;
-                                delete baselineData.rebasedSources;
-                            }
-                        } catch (snapshotErr) {
-                            console.warn('Failed to capture global baseline snapshot:', snapshotErr);
-                        }
-
-                        // Update chart to reflect changes
-                        updateInkChart();
-
-                        // Update session status to show the loaded file
-                        if (typeof updateSessionStatus === 'function') {
-                            updateSessionStatus();
-                        }
-
-                        try {
-                            postLinearizationSummary();
-                        } catch (summaryErr) {
-                            if (typeof DEBUG_LOGS !== 'undefined' && DEBUG_LOGS) {
-                                console.warn('[LabTechSummary] Failed to post summary after global load:', summaryErr);
-                            }
-                        }
-                        updateCoverageIndicators();
-
-                        console.log('✅ Global linearization applied successfully');
-
-                        const countLabel = getBasePointCountLabel(normalized);
-                        showStatus(`Loaded global correction: ${file.name} (${countLabel})`);
-
-                        // NOTE: Do NOT clear corrected curves here
-                        // Simple scaling correction has already set them during updateInkChart()
-                        // Clearing here breaks 100% correction gain (bug fix 2025-10-29)
-
-                        applyGlobalLinearizationToggle(true);
-
-                        if (getLabSmoothingPercent() <= 0) {
-                            const restored = restoreZeroSmoothingSnapshot(normalized.filename);
-                            if (!restored) {
-                                storeZeroSmoothingSnapshot(normalized.filename);
-                            }
-                        } else {
-                            const dataForReset = getLoadedQuadData?.();
-                            if (dataForReset) {
-                                delete dataForReset._zeroSmoothingCurves;
-                                delete dataForReset._zeroSmoothingSignature;
-                                delete dataForReset._zeroSmoothingRestored;
-                            }
-                        }
-
-                        try {
-                            refreshLinearizationDataForNormalization();
-                        } catch (refreshErr) {
-                            console.warn('Failed to refresh normalization after loading global linearization:', refreshErr);
-                        }
+                        dropPrintBlackSource();
+                        applyGlobalCorrectionEntry(normalized, { label: file.name });
 
                         if (typeof CurveHistory !== 'undefined' && CurveHistory && typeof CurveHistory.captureState === 'function') {
                             CurveHistory.captureState('After: Load Global Linearization (rebased)');
@@ -5024,7 +5188,11 @@ function initializeFileHandlers() {
         if (elements.globalLinearizationToggle) {
             const toggle = elements.globalLinearizationToggle;
             toggle.addEventListener('change', () => {
-                applyGlobalLinearizationToggle(toggle.checked);
+                if (LinearizationState.getGlobalData?.()?.printBlack) {
+                    runSnapshotTransaction('Toggle global correction', () => applyGlobalLinearizationToggle(toggle.checked));
+                } else {
+                    applyGlobalLinearizationToggle(toggle.checked);
+                }
             });
 
             const initialApplied = !!(LinearizationState.getGlobalData() && LinearizationState.globalApplied);
@@ -5089,6 +5257,7 @@ function initializeFileHandlers() {
                     console.log('[DEBUG REVERT] Smart points restored during global revert', smartRestoreSummary);
                 }
 
+                usePrintBlackSource(true);
                 const restoredChannels = restoreChannelsToRebasedSources(channels);
 
                 if (typeof DEBUG_LOGS !== 'undefined' && DEBUG_LOGS) {
@@ -6129,6 +6298,7 @@ export function setupChannelRow(tr) {
         },
         dispatchEvent: function(event) {
             if (tr._checkboxChangeHandler && event.type === 'change') {
+                setLimitsEdited(true);
                 tr._checkboxChangeHandler();
             }
         }

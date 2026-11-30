@@ -6,7 +6,7 @@ This changelog follows a concise, user-facing format. Engineering details live i
 
 ## [Unreleased]
 ### Added
-- _Nothing yet._
+- **Print black** (Global Correction panel): choose which measured step becomes 100% black when a step before the last prints darkest, as with open bite in photopolymer gravure. Every channel's curve ends at that step, the readings are rescaled to match, and the loaded quad and readings are kept so any choice can be changed or undone. When an earlier step reads more than 0.25 L* darker than the last one, quadGEN offers it in one click; readings from several prints in one file are averaged first.
 
 ### Changed
 - _Nothing yet._

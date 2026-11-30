@@ -7,6 +7,7 @@ import { registerDebugNamespace } from '../utils/debug-registry.js';
 import { registerLegacyHelpers } from '../legacy/legacy-helpers.js';
 import { ControlPoints } from '../curves/smart-curves.js';
 import { persistSmartPoints, reinitializeChannelSmartCurves } from './edit-mode.js';
+import { syncPrintBlackControls } from './print-black-controls.js';
 
 const globalScope = typeof window !== 'undefined' ? window : globalThis;
 const isBrowser = typeof document !== 'undefined';
@@ -235,6 +236,7 @@ export function computeGlobalRevertState() {
 }
 
 export function updateRevertButtonsState() {
+  syncPrintBlackControls();
   let channelStates = null;
   try {
     const globalState = computeGlobalRevertState();

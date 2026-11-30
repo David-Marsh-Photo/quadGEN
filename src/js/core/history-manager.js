@@ -1644,6 +1644,27 @@ export function rollbackHistoryTransaction(transactionId) {
     return getHistoryManager().rollback(transactionId);
 }
 
+/** Copy the live global correction into the state manager so a snapshot captures it. */
+export function syncGlobalHistoryState() {
+    const data = LinearizationState.getGlobalData?.() || null;
+    const applied = !!(data && LinearizationState.globalApplied);
+    const displayFilename = elements.globalLinearizationFilename?.textContent?.trim()
+        || data?.filename
+        || '';
+
+    getStateManager().batch({
+        'linearization.global.data': data,
+        'linearization.global.applied': applied,
+        'linearization.global.enabled': applied,
+        'linearization.global.baked': LinearizationState.getGlobalBakedMeta?.() || null,
+        'linearization.global.source': LinearizationState.getGlobalDataSource?.() || null,
+        'linearization.global.filename': displayFilename,
+        'linearization.global.details': elements.globalLinearizationDetails?.textContent || '',
+        'linearization.global.tooltip': elements.globalLinearizationBtn?.getAttribute('data-tooltip') || '',
+        'ui.filenames.globalLinearization': displayFilename
+    }, { skipHistory: true });
+}
+
 export function undo() {
     return getHistoryManager().undo();
 }

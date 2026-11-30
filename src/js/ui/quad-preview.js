@@ -7,6 +7,7 @@ import { InputValidator } from '../core/validation.js';
 import { LinearizationState, getEditedDisplayName, getBasePointCountLabel } from '../data/linearization-utils.js';
 import { CONTRAST_INTENT_PRESETS } from '../core/config.js';
 import { make256 } from '../core/processing-pipeline.js';
+import { formatStep } from './print-black-controls.js';
 import { registerPreviewHandler, triggerRevertButtonsUpdate, triggerInkChartUpdate, triggerSessionStatusUpdate } from './ui-hooks.js';
 import { updateFilename } from '../files/file-operations.js';
 import { getChannelRows, getChannelRowMap } from './channel-registry.js';
@@ -76,6 +77,10 @@ function appendLinearizationSummary(lines) {
     const filename = getEditedDisplayName(globalData.filename || 'unknown file', !!globalData.edited);
     const countLabel = getBasePointCountLabel(globalData);
     lines.push(`# - Global: ${filename} (${countLabel}, affects all channels)`);
+    if (globalData.printBlack) {
+      const { input, lab } = globalData.printBlack;
+      lines.push(`#   Print black: ${formatStep(input)} step (L* ${lab.toFixed(2)})`);
+    }
 
     const intent = getContrastIntent();
     const { intentLine, tagLine } = describeContrastIntent(intent);

@@ -438,6 +438,13 @@ Scope: This license applies to this HTML file (quadgen.html) only.
 <span class="ml-1" id="perChannelDeltaSummary"></span>
 </span>
 </div>
+<!-- Print black -->
+<div class="hidden text-xs text-gray-600" id="printBlackControls">
+<label class="font-bold block mb-1" for="printBlackSelect" title="Choose which measured step becomes 100% black. Every channel's curve ends at that step, and readings past it are ignored.">Print black:</label>
+<select class="standard-dropdown text-xs w-full" id="printBlackSelect" aria-describedby="printBlackNote"></select>
+<p class="mt-1" id="printBlackNote" aria-live="polite"></p>
+<button class="hidden mt-1 px-2 py-1 text-xs bg-slate-600 hover:bg-slate-700 text-white rounded transition-colors font-bold" id="printBlackSuggestBtn" type="button"></button>
+</div>
 <!-- Auto endpoint rolloff controls -->
 <div class="flex items-center gap-3 text-xs text-gray-600">
 <span class="font-bold" title="Detect early plateau at the ends and apply a soft shoulder/toe so the curve reaches the ink limit exactly at 100% without flattening.">Auto limits</span>
