@@ -326,3 +326,61 @@ test('warns about Smart edits, rebuilds when accepted, and Revert keeps the chos
   await setBlack(page, '90');
   expect(maxDiff(await exported(page), cropped)).toBeLessThanOrEqual(1);
 });
+
+test('warns about Smart edits even while global correction is baked into Edit Mode', async ({ page }) => {
+  await open(page);
+  await loadQuad(page, V5_QUAD);
+  await loadLab(page, REVERSED);
+  await page.evaluate(() => (window as any).setEditMode(true));
+  await page.waitForTimeout(500);
+  await page.evaluate(() => {
+    const result = (window as any).adjustSmartKeyPointByIndex('K', 3, { deltaOutput: 4 });
+    if (result && result.success === false) throw new Error(result.message);
+  });
+  await page.waitForTimeout(300);
+  const edited = await exported(page);
+
+  const messages: string[] = [];
+  page.on('dialog', (dialog) => { messages.push(dialog.message()); dialog.dismiss(); });
+  await setBlack(page, '90');
+  expect(messages).toEqual([expect.stringContaining('Smart edits')]);
+  expect(await exported(page)).toBe(edited);
+  await expect(page.locator('#printBlackSelect')).toHaveValue('100');
+});
+
+test('warns about per-channel corrections, clears them when accepted, and restores on undo', async ({ page }) => {
+  await open(page);
+  await loadQuad(page, V5_QUAD);
+  await loadLab(page, REVERSED);
+  const perChannelLab = asFile('per-k.txt', labText([[0, 95], [25, 80], [50, 55], [75, 35], [100, 18]]));
+  await page.setInputFiles('tr[data-channel="K"] input.per-channel-file', perChannelLab);
+  await page.waitForFunction(() => !!(window as any).LinearizationState?.getPerChannelData?.('K'));
+  await page.waitForTimeout(400);
+  const withPerChannel = await exported(page);
+
+  const messages: string[] = [];
+  page.on('dialog', (dialog) => { messages.push(dialog.message()); dialog.accept(); });
+  await setBlack(page, '90');
+  expect(messages).toEqual([expect.stringContaining('per-channel corrections')]);
+
+  expect(await page.evaluate(() => ({
+    hasPerChannel: !!(window as any).LinearizationState?.getPerChannelData?.('K'),
+    hasPerApp: !!(window as any).getAppState?.()?.perChannelLinearization?.K,
+    bakedAttr: document.querySelector('tr[data-channel="K"] .per-channel-toggle')?.getAttribute('data-baked')
+  }))).toEqual({ hasPerChannel: false, hasPerApp: false, bakedAttr: null });
+
+  const fileAfter = await page.evaluate(() => (window as any).buildFile() as string);
+  expect(fileAfter).not.toContain('# - Per-channel:');
+
+  // A subsequent Print black change should not warn again once cleared.
+  await setBlack(page, '85');
+  expect(messages).toHaveLength(1);
+
+  // Undo twice (85 -> 90 -> pre-Print-black) restores the per-channel correction and curves.
+  await page.locator('#undoBtn').click();
+  await page.waitForTimeout(300);
+  await page.locator('#undoBtn').click();
+  await page.waitForTimeout(300);
+  expect(await page.evaluate(() => !!(window as any).LinearizationState?.getPerChannelData?.('K'))).toBe(true);
+  expect(maxDiff(await exported(page), withPerChannel)).toBeLessThanOrEqual(1);
+});

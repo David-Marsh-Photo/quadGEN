@@ -45,18 +45,17 @@ export function getPrintBlackChoices(readings) {
 
   const last = steps[steps.length - 1];
   const darkest = steps.reduce((best, step) => (step.lab <= best.lab ? step : best), steps[0]);
+  const darkestIndex = steps.indexOf(darkest);
   // Two steps must remain below black, or there is nothing to linearize.
-  const firstListed = Math.min(
-    Math.max(2, steps.length - MAX_LISTED_STEPS),
-    Math.max(2, steps.indexOf(darkest))
-  );
+  const defaultFirst = Math.max(2, steps.length - MAX_LISTED_STEPS);
+  const firstListed = darkestIndex >= 2 ? Math.min(defaultFirst, darkestIndex) : defaultFirst;
   const choices = steps.slice(firstListed).reverse();
   if (last.input < 100 - INPUT_EPSILON) {
     choices.unshift({ input: 100, lab: null });
   }
 
   const difference = last.lab - darkest.lab;
-  const suggestion = steps.indexOf(darkest) >= 2 && difference > SUGGESTION_THRESHOLD_LSTAR
+  const suggestion = darkestIndex >= 2 && difference > SUGGESTION_THRESHOLD_LSTAR
     ? { ...darkest, difference, lastInput: last.input }
     : null;
   return { choices, darkest, suggestion };

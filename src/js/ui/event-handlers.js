@@ -3735,7 +3735,9 @@ export function setLimitsEdited(edited) {
 // What a rebuild from the loaded quad would throw away, in the user's words.
 function listPrintBlackDiscards(loadedData) {
     const discards = [];
-    if (computeGlobalRevertState().hasSmartEdits) {
+    const hasSmartEdits = computeGlobalRevertState().hasSmartEdits
+        || Object.values(loadedData?.keyPointsMeta || {}).some((meta) => !!meta?.smartTouched);
+    if (hasSmartEdits) {
         discards.push('Smart edits');
     }
     if (loadedData?._limitsEdited) {
@@ -3745,6 +3747,39 @@ function listPrintBlackDiscards(loadedData) {
         discards.push('per-channel corrections');
     }
     return discards;
+}
+
+function formatDiscardList(discards) {
+    if (discards.length <= 1) return discards[0] || '';
+    if (discards.length === 2) return `${discards[0]} and ${discards[1]}`;
+    return `${discards.slice(0, -1).join(', ')}, and ${discards[discards.length - 1]}`;
+}
+
+function clearPerChannelCorrectionsForPrintBlack() {
+    const rowElements = elements.rows
+        ? Array.from(elements.rows.children).filter((row) => row && row.id !== 'noChannelsRow')
+        : [];
+    const channelNames = new Set([
+        ...Object.keys(LinearizationState.perChannelData || {}),
+        ...Object.keys(LinearizationState.perChannelEnabled || {}),
+        ...rowElements.map((row) => row.getAttribute('data-channel')).filter(Boolean)
+    ]);
+    channelNames.forEach((channelName) => {
+        LinearizationState.clearPerChannel(channelName);
+    });
+    updateAppState({
+        perChannelLinearization: {},
+        perChannelEnabled: {},
+        perChannelFilenames: {}
+    });
+    if (isBrowser) {
+        globalScope.perChannelLinearization = {};
+        globalScope.perChannelEnabled = {};
+        globalScope.perChannelFilenames = {};
+    }
+    rowElements.forEach((row) => {
+        row._clearPerChannelState?.();
+    });
 }
 
 // Switch between the cropped quad (correction on) and the quad as loaded (correction off).
@@ -5101,7 +5136,7 @@ function initializeFileHandlers() {
             }
             const discards = listPrintBlackDiscards(loadedData);
             if (discards.length && !globalScope.confirm(
-                `Changing print black rebuilds the curves from the loaded quad and discards your ${discards.join(' and ')}. Continue?`
+                `Changing print black rebuilds the curves from the loaded quad and discards your ${formatDiscardList(discards)}. Continue?`
             )) {
                 return;
             }
@@ -5109,6 +5144,7 @@ function initializeFileHandlers() {
             const black = rebased.printBlack;
             try {
                 runSnapshotTransaction('Set print black', () => {
+                    clearPerChannelCorrectionsForPrintBlack();
                     installPrintBlackQuad(source, black ? black.input : 100);
                     applyGlobalCorrectionEntry(rebuildLabEntryForNormalization(rebased), {
                         label: rebased.format === 'Manual L* Entry' ? rebased.format : rebased.filename,
@@ -5119,8 +5155,9 @@ function initializeFileHandlers() {
                     }
                     updatePreview();
                 });
+                const ignoredNote = black ? formatIgnored(black.ignored) : '';
                 showStatus(black
-                    ? `Print black set to ${formatStep(black.input)} (L* ${black.lab.toFixed(2)}). ${formatIgnored(black.ignored)}`
+                    ? `Print black set to ${formatStep(black.input)} (L* ${black.lab.toFixed(2)}).${ignoredNote ? ` ${ignoredNote}` : ''}`
                     : 'Print black reset to 100%');
             } catch (error) {
                 console.error('Error setting print black:', error);
@@ -5937,6 +5974,19 @@ export function setupChannelRow(tr) {
                 });
             }
         }
+    };
+
+    tr._clearPerChannelState = () => {
+        delete perChannelLinearizationMap[channelName];
+        perChannelEnabledMap[channelName] = false;
+        delete perChannelFilenamesMap[channelName];
+        existingPerChannelData = null;
+        tr.removeAttribute('data-allow-toggle');
+        if (perChannelToggle) {
+            perChannelToggle.removeAttribute('data-baked');
+            perChannelToggle.title = '';
+        }
+        refreshPerChannelDisplay();
     };
 
     const handlePerChannelFileLoad = async (file) => {

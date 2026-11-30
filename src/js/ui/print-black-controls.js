@@ -9,7 +9,7 @@ const byId = (id) => (typeof document === 'undefined' ? null : document.getEleme
 
 export const formatStep = (input) => `${Number(Number(input).toFixed(2))}%`;
 
-export const formatIgnored = (count) => `${count} step${count === 1 ? '' : 's'} past black ignored.`;
+export const formatIgnored = (count) => (count > 0 ? `${count} step${count === 1 ? '' : 's'} past black ignored.` : '');
 
 export function syncPrintBlackControls() {
     const block = byId('printBlackControls');

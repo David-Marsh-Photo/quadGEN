@@ -1123,6 +1123,11 @@ export function adjustSmartKeyPointByIndex(channelName, ordinal, params = {}) {
 
     if (!data.sources) data.sources = {};
     data.sources[channelName] = 'smart';
+    if (!data.keyPointsMeta) data.keyPointsMeta = {};
+    data.keyPointsMeta[channelName] = {
+        ...(data.keyPointsMeta[channelName] || {}),
+        smartTouched: true
+    };
 
     if (typeof DEBUG_LOGS !== 'undefined' && DEBUG_LOGS) {
         console.log('[SMART CURVES] persisted samples after adjust', {

@@ -1038,6 +1038,10 @@ export class HistoryManager {
                     const hasMeasurement = !!perChannelData[channelName];
                     perChannelToggle.disabled = !hasMeasurement;
                     perChannelToggle.checked = hasMeasurement && (perChannelEnabled[channelName] !== false);
+                    if (!hasMeasurement) {
+                        perChannelToggle.removeAttribute('data-baked');
+                        perChannelToggle.title = '';
+                    }
                 }
 
                 const perChannelBtn = row.querySelector('.per-channel-btn');
@@ -1149,6 +1153,16 @@ export class HistoryManager {
                         enabledChannels: Object.keys(perEnabled).filter(ch => perEnabled[ch])
                     });
                 }
+            }
+
+            if (elements.rows) {
+                Array.from(elements.rows.children).forEach((row) => {
+                    if (!row || row.id === 'noChannelsRow') return;
+                    const channelName = row.getAttribute('data-channel');
+                    if (channelName && !perData[channelName]) {
+                        row._clearPerChannelState?.();
+                    }
+                });
             }
         }
 
@@ -1644,13 +1658,22 @@ export function rollbackHistoryTransaction(transactionId) {
     return getHistoryManager().rollback(transactionId);
 }
 
-/** Copy the live global correction into the state manager so a snapshot captures it. */
+/** Copy the live global and per-channel correction state into the state manager so a snapshot captures it. */
 export function syncGlobalHistoryState() {
     const data = LinearizationState.getGlobalData?.() || null;
     const applied = !!(data && LinearizationState.globalApplied);
     const displayFilename = elements.globalLinearizationFilename?.textContent?.trim()
         || data?.filename
         || '';
+    const perData = LinearizationState.perChannelData || {};
+    const perEnabled = LinearizationState.perChannelEnabled || {};
+    const appPerFilenames = getAppState()?.perChannelFilenames || {};
+    const perFilenames = { ...appPerFilenames };
+    Object.entries(perData).forEach(([channelName, entry]) => {
+        if (!perFilenames[channelName] && entry?.filename) {
+            perFilenames[channelName] = entry.filename;
+        }
+    });
 
     getStateManager().batch({
         'linearization.global.data': data,
@@ -1661,7 +1684,10 @@ export function syncGlobalHistoryState() {
         'linearization.global.filename': displayFilename,
         'linearization.global.details': elements.globalLinearizationDetails?.textContent || '',
         'linearization.global.tooltip': elements.globalLinearizationBtn?.getAttribute('data-tooltip') || '',
-        'ui.filenames.globalLinearization': displayFilename
+        'linearization.perChannel.data': { ...perData },
+        'linearization.perChannel.enabled': { ...perEnabled },
+        'ui.filenames.globalLinearization': displayFilename,
+        'ui.filenames.perChannelLinearization': perFilenames
     }, { skipHistory: true });
 }
 

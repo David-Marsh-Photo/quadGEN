@@ -44,6 +44,18 @@ describe('print black choices', () => {
     expect(suggestion.input).toBe(50);
     expect(choices.some((choice) => choice.input === 50)).toBe(true);
   });
+
+  test('caps the listed choices at 12 and stays quiet when darkest is at index 0 or 1', () => {
+    const points = Array.from({ length: 41 }, (_, i) => ({
+      input: i * 2.5,
+      lab: i === 1 ? 10 : 95 - i * 1.5
+    }));
+    const { choices, suggestion } = getPrintBlackChoices(points);
+    expect(suggestion).toBeNull();
+    expect(choices).toHaveLength(12);
+    expect(choices[0].input).toBe(100);
+    expect(choices.at(-1).input).toBe(72.5);
+  });
 });
 
 describe('print black crop', () => {
