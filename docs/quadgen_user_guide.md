@@ -102,7 +102,7 @@ LAB `.txt` measurement files list `GRAY%` and `L*` per patch. quadGEN can normal
 
 ### Correction Pipeline
 - **Simple Scaling (default)** multiplies the loaded channel curves by a smoothed gain envelope derived from the measured error. The envelope is capped to ±15 % per channel, keeps K/MK locked to avoid unplanned black expansion, and redistributes overflow into darker reserves so lighter inks do not double when they hit capacity. Fresh sessions, cleared storage, and new operators all start here.
-- **Density Solver** integration is automatic when multi-ink redistribution is required, using the composite redistribution engine documented in `docs/features/channel-density-solver.md` for density-ladder promotions and coverage ceilings.
+- **Density Solver** is unavailable until repaired: its Options choice is disabled and every measurement uses Simple Scaling. When restored it will use the composite redistribution engine documented in `docs/features/channel-density-solver.md` for density-ladder promotions and coverage ceilings.
 - The correction overlay shows a dashed **red** trace of the active correction plus the dashed **purple** linear baseline for identity comparison. The light-blocking overlay displays a solid **purple** curve; load a reference `.quad` file (via Options panel) to display a dashed comparison curve.
 
 ### Smart Key Points & Edit Mode

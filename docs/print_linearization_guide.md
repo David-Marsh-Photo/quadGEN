@@ -80,7 +80,7 @@ and samples it at 256 evenly spaced inputs. PCHIP interpolation keeps both the f
 
 ## Correction pipelines at a glance
 - **Simple Scaling (default)** — Evaluates each channel’s baseline curve at the inverted measurement LUT positions via input-domain composition $C'_k(x) = C_k(\text{LUT}(x))$ inside `make256` / `apply1DLUT`, leaving the loaded `.quad` baseline curves untouched in `loadedData.curves` while `LinearizationState` stores both baseline and corrected curves for Correction Gain (`0–100 %`) blending.
-- **Density Solver** — Advanced multi-ink redistribution engine (density ladder, coverage ceilings, snapshot analysis) documented in `docs/features/channel-density-solver.md` for full density accounting.
+- **Density Solver** (unavailable until repaired) — Advanced multi-ink redistribution engine (density ladder, coverage ceilings, snapshot analysis) documented in `docs/features/channel-density-solver.md` for full density accounting.
 - The correction overlay shows a dashed red trace of the active correction plus the dashed purple linear baseline for identity comparison.
 
 ## Simple Scaling pipeline (default)
@@ -108,7 +108,7 @@ and samples it at 256 evenly spaced inputs. PCHIP interpolation keeps both the f
 - When the flag is **off**, quadGEN retains the legacy fixed-domain behavior (same correction applied at every 0–100% input). Enable the flag when validating active-range parity against DNPRO/POPS data; leave it off during legacy comparisons.
 
 ## Density solver pipeline (composite redistribution)
-Multi-ink `.quad` files frequently stagger ink usage—highlight grays, cyan midtones, and shadow blacks each dominate different thirds of the ramp. The **Density Solver** automatically engages when multi-ink redistribution is required, converting the residual into density space and applying **composite redistribution**:
+Multi-ink `.quad` files frequently stagger ink usage—highlight grays, cyan midtones, and shadow blacks each dominate different thirds of the ramp. The **Density Solver** (currently unavailable; see `docs/features/channel-density-solver.md`) converts the residual into density space and applies **composite redistribution**:
 
 1. **Gather measured density** – Sample the imported LAB ramp (perceptual or log-density) into incremental deltas (`ΔDensity`) between successive inputs.
 2. **Read channel shares** – For each LUT sample, compute how much of the total draw each channel supplied (`draw_channel / Σ draw_all`). Zero-output spans stay untouched.
@@ -124,7 +124,7 @@ Multi-ink `.quad` files frequently stagger ink usage—highlight grays, cyan mid
 - **Shadows:** K dominates past 70 %; the solver assigns the remaining ~0.77 to black so the redistribution knows K can legitimately supply nearly all of the shadow density.
 - **Runtime inspection:** With both files loaded, run `window.getCompositeDensityProfile(95)` in DevTools. The result reports the per-channel density constants, cumulative usage, and the weighted shares applied at 95 % input—expect K to carry ~90 % of the correction, C the remainder, and LK almost none.
 
-Selecting **Density Solver** always runs composite redistribution with the behaviours above for valid LAB data. Additional implementation notes and troubleshooting tips live in `MULTICHANNEL_CORRECTION.md`, while the solver math is broken down in `docs/features/channel-density-solver.md`.
+When available, selecting **Density Solver** runs composite redistribution with the behaviours above for valid LAB data. Additional implementation notes and troubleshooting tips live in `MULTICHANNEL_CORRECTION.md`, while the solver math is broken down in `docs/features/channel-density-solver.md`.
 
 The solver uses one normalized path: it mirrors the ink mix from the loaded `.quad` and keeps corrections proportional to the baseline composition unless a channel runs out of headroom.
 

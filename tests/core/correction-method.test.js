@@ -19,7 +19,7 @@ describe('correction method defaults', () => {
         expect(mod.getCorrectionMethod()).toBe(mod.CORRECTION_METHODS.SIMPLE_SCALING);
     });
 
-    it('respects persisted density solver preference', async () => {
+    it('uses Simple Scaling while the density solver is unavailable, whatever is stored or requested', async () => {
         const mockStorage = {
             getItem: vi.fn().mockImplementation((key) => {
                 if (key === 'quadgen.correctionMethod.v1') {
@@ -31,6 +31,8 @@ describe('correction method defaults', () => {
         };
         vi.stubGlobal('localStorage', mockStorage);
         const mod = await import(MODULE_PATH);
-        expect(mod.getCorrectionMethod()).toBe(mod.CORRECTION_METHODS.DENSITY_SOLVER);
+        expect(mod.getCorrectionMethod()).toBe(mod.CORRECTION_METHODS.SIMPLE_SCALING);
+        expect(mod.setCorrectionMethod('densitySolver')).toBe(mod.CORRECTION_METHODS.SIMPLE_SCALING);
+        expect(mockStorage.setItem).not.toHaveBeenCalled();
     });
 });

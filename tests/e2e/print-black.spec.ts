@@ -81,11 +81,9 @@ const maxDiff = (a: string, b: string) => {
   return x.reduce((max, value, i) => Math.max(max, Math.abs(value - y[i])), 0);
 };
 
-// The Density Solver carries state between loads, so it is only comparable within one session.
-const variants: Array<{ name: string; sameSession?: boolean; tolerance?: number; prepare?: (page: Page) => Promise<void> }> = [
+const variants: Array<{ name: string; tolerance?: number; prepare?: (page: Page) => Promise<void> }> = [
   { name: 'default' },
   { name: 'LAB smoothing 300%', prepare: (page) => page.evaluate(() => { const s = document.getElementById('labSmoothingPercentSlider') as HTMLInputElement; s.value = '300'; s.dispatchEvent(new Event('input', { bubbles: true })); }) },
-  { name: 'Density Solver', sameSession: true, prepare: (page) => page.evaluate(() => { const r = document.querySelector('input[name="correctionMethod"][value="densitySolver"]') as HTMLInputElement; r.checked = true; r.dispatchEvent(new Event('change', { bubbles: true })); }) },
   { name: 'global scale 80%', prepare: (page) => setScale(page, 80) },
   // A one-unit rounding of a channel's End can move a Smart point by one sample.
   { name: 'Edit Mode', tolerance: 16, prepare: (page) => page.evaluate(() => { (window as any).setEditMode(true); }) }
@@ -107,16 +105,9 @@ for (const pairName of ['single-ink', 'multi-ink'] as const) {
       const actual = await exported(page);
 
       const hand = handCropped(pair, reversedRows, 90);
-      let expected: string;
-      if (variant.sameSession) {
-        await loadQuad(page, hand.quad);
-        await loadLab(page, hand.lab);
-        expected = await exported(page);
-      } else {
-        const other = await (await browser.newContext()).newPage();
-        await run(other, hand.quad, hand.lab);
-        expected = await exported(other);
-      }
+      const other = await (await browser.newContext()).newPage();
+      await run(other, hand.quad, hand.lab);
+      const expected = await exported(other);
 
       expect(maxDiff(actual, before)).toBeGreaterThan(50);
       expect(maxDiff(actual, expected)).toBeLessThanOrEqual(variant.tolerance ?? 1);

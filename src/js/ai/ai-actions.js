@@ -1336,6 +1336,9 @@ export class QuadGenActions {
                     : CORRECTION_METHODS.DENSITY_SOLVER
             );
             updateAppState({ correctionMethod: selected });
+            if (method === 'density_solver' && selected !== CORRECTION_METHODS.DENSITY_SOLVER) {
+                return { success: false, message: 'The Density Solver is unavailable until it is repaired. Simple Scaling stays in use.' };
+            }
             return {
                 success: true,
                 message: `Correction method set to ${method === 'simple' ? 'Simple Scaling' : 'Density Solver'}`,

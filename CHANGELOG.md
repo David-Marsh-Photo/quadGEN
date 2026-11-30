@@ -9,9 +9,12 @@ This changelog follows a concise, user-facing format. Engineering details live i
 - **Print black** (Global Correction panel): choose which measured step becomes 100% black when a step before the last prints darkest, as with open bite in photopolymer gravure. Every channel's curve ends at that step, the readings are rescaled to match, and the loaded quad and readings are kept so any choice can be changed or undone. When an earlier step reads more than 0.25 L* darker than the last one, quadGEN offers it in one click; readings from several prints in one file are averaged first.
 
 ### Changed
-- _Nothing yet._
+- The **Density Solver** is unavailable until it is repaired, because it exports flat or wrong curves. Measurements use Simple Scaling, including for anyone who had the Density Solver selected.
+- Contrast Intent is not changed while Smart points hold the correction, and a note under the menu says so. Set it before loading the measurement.
 
 ### Fixed
+- The **Filmic (soft shoulder)** intent no longer turns a measurement correction into solid black.
+- Changing Contrast Intent rebuilds only the correction. It no longer discards ink-limit changes, Global Scale, Smart edits or per-channel corrections.
 - Loading a LAB, CGATS or manual L* measurement while Edit Mode is on now gives the same curve as loading it with Edit Mode off. Before, it could export a badly wrong curve, and channels with inserted, deleted or undone point edits kept the uncorrected curve.
 
 ### Removed

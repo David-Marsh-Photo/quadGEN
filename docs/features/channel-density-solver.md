@@ -1,6 +1,8 @@
 # Composite Density Solver Specification
 
-Status: **Canonical spec** (kept current with every solver change)
+Status: **Unavailable since 2026-11-30** — every request resolves to Simple Scaling (`src/js/core/correction-method.js`). The spec below describes the intended behaviour.
+
+**Known failure.** A single solver run on an untouched quad gives unusable curves. `testdata/gravure-40patch-v5.quad` with its LAB file returns K 1453 / 1453 / 1453 / 19481 at samples 64 / 128 / 192 / 255, where the correction should give about 4013 / 6372 / 10201 / 19481. `data/TRIFORCE_V4.quad` with its LAB file puts down no ink at samples 64, 128 and 192 and 53,472 in total at 255, against 31,713 as loaded. The load also runs the solver twice, the second time on its own output.
 
 Companion material:
 - `docs/features/channel-density-solver-report.pdf` — analytic appendix with figures.

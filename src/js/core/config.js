@@ -1,4 +1,5 @@
 import { registerDebugNamespace } from '../utils/debug-registry.js';
+import { filmicSoftShoulder } from '../math/interpolation.js';
 
 const globalScope = typeof globalThis !== 'undefined' ? globalThis : {};
 
@@ -159,22 +160,6 @@ function clamp01(value) {
 
 function gammaMap(t, gamma) {
   return clamp01(Math.pow(clamp01(t), gamma));
-}
-
-function schlickGain(t, gain) {
-  const p = clamp01(gain);
-  if (p === 0.5) return clamp01(t);
-  return clamp01(
-    p > 0.5
-      ? ((clamp01(t) - 1) * (2 * p - 1)) / (clamp01(t) * (2 * p - 1) - p + 1)
-      : (clamp01(t) * p) / (1 - clamp01(t) + clamp01(t) * p)
-  );
-}
-
-function filmicSoftShoulder(t, gain, shoulder) {
-  const y = schlickGain(clamp01(t), clamp01(gain));
-  const y2 = 1 - Math.pow(1 - y, 1 + clamp01(shoulder));
-  return clamp01(y2);
 }
 
 // Compile a monotone intent function from anchor points [[t,d_rel]...]

@@ -238,6 +238,8 @@ Goal: ensure the Simple Scaling correction method loads by default and records t
 Record screenshots of the Options panel and chart if the default selection or lift summary differ from expectations.
 
 ## Composite Redistribution Amplitude Check
+_Blocked: the Density Solver is unavailable until repaired (`docs/features/channel-density-solver.md`)._
+
 Goal: confirm the density-solver composite redistribution keeps multi-ink `.quad` files balanced without flattening bell curves or collapsing the total amplitude once the pipeline is enabled.
 
 ### Manual Steps:
@@ -322,6 +324,8 @@ Capture screenshots when the card fails to hide/show as expected, the link toggl
 - `npx playwright test tests/e2e/bell-curve-apex-shift.spec.ts` drives the control on C, verifies metadata updates, and saves `test-screenshots/bell-apex-shift-control.png`.
 
 ## Density Ladder Sequencing
+_Blocked: the Density Solver is unavailable until repaired._
+
 Goal: confirm the density solver exhausts highlight inks in density order (LK → C → K) and records ladder decisions in composite debug.
 
 ### Manual Steps:

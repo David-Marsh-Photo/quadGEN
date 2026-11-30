@@ -137,7 +137,7 @@ describe('QuadGenActions.scaleChannelEndsByPercent', () => {
 });
 
 describe('QuadGenActions.setCorrectionMethod', () => {
-  it('updates the canonical correction-method preference', async () => {
+  it('keeps Simple Scaling and reports that the density solver is unavailable', async () => {
     const { QuadGenActions } = await import('../src/js/ai/ai-actions.js');
     const correctionMethod = await import('../src/js/core/correction-method.js');
     correctionMethod.setCorrectionMethod(correctionMethod.CORRECTION_METHODS.SIMPLE_SCALING);
@@ -145,8 +145,8 @@ describe('QuadGenActions.setCorrectionMethod', () => {
     const actions = new QuadGenActions();
     const densityResult = actions.setCorrectionMethod('density_solver');
 
-    expect(densityResult).toMatchObject({ success: true, method: 'density_solver', enabled: false });
-    expect(correctionMethod.getCorrectionMethod()).toBe(correctionMethod.CORRECTION_METHODS.DENSITY_SOLVER);
+    expect(densityResult).toMatchObject({ success: false, message: expect.stringContaining('unavailable') });
+    expect(correctionMethod.getCorrectionMethod()).toBe(correctionMethod.CORRECTION_METHODS.SIMPLE_SCALING);
 
     const simpleResult = actions.setCorrectionMethod('simple');
     expect(simpleResult).toMatchObject({ success: true, method: 'simple', enabled: true });

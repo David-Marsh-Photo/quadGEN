@@ -1,4 +1,4 @@
-import { test, expect, type Locator } from '@playwright/test';
+import { test, expect, type Locator, type Page } from '@playwright/test';
 import { resolve } from 'path';
 import { pathToFileURL } from 'url';
 
@@ -38,32 +38,34 @@ async function contrastRatio(locator: Locator, property: 'color' | 'borderColor'
 }
 
 test.describe('Options correction method', () => {
-  test('shows the default and persists the selected method', async ({ page }) => {
+  test('offers Simple Scaling only, and says why the Density Solver is unavailable', async ({ page }) => {
+    await page.addInitScript((key) => window.localStorage.setItem(key, 'densitySolver'), STORAGE_KEY);
     await page.goto(INDEX_URL);
-    await page.evaluate((key) => window.localStorage.removeItem(key), STORAGE_KEY);
-    await page.reload();
     await page.locator('#optionsBtn').click();
 
     const group = page.getByRole('group', { name: 'Correction method' });
-    const simpleScaling = group.getByRole('radio', { name: /Simple Scaling/ });
+    await expect(group.getByRole('radio', { name: /Simple Scaling/ })).toBeChecked();
     const densitySolver = group.getByRole('radio', { name: /Density Solver/ });
-
-    await expect(group).toBeVisible();
-    await expect(simpleScaling).toBeChecked();
     await expect(densitySolver).not.toBeChecked();
+    await expect(densitySolver).toBeDisabled();
+    await expect(group).toContainText('Unavailable until repaired');
+  });
 
-    await densitySolver.check();
-    await expect.poll(() => page.evaluate((key) => window.localStorage.getItem(key), STORAGE_KEY))
-      .toBe('densitySolver');
-
-    await page.reload();
-    await page.locator('#optionsBtn').click();
-    await expect(densitySolver).toBeChecked();
-    await expect(simpleScaling).not.toBeChecked();
-
-    await simpleScaling.check();
-    await expect.poll(() => page.evaluate((key) => window.localStorage.getItem(key), STORAGE_KEY))
-      .toBe('simpleScaling');
+  test('a stored Density Solver preference still exports the Simple Scaling correction', async ({ page, browser }) => {
+    const run = async (target: Page) => {
+      await target.goto(INDEX_URL);
+      await target.waitForFunction(() => typeof (window as any).buildFile === 'function');
+      await target.waitForTimeout(700);
+      await target.setInputFiles('#quadFile', resolve('testdata/gravure-40patch-v5.quad'));
+      await target.waitForFunction(() => (window as any).getLoadedQuadData()?.filename === 'gravure-40patch-v5.quad');
+      await target.waitForTimeout(400);
+      await target.setInputFiles('#linearizationFile', resolve('testdata/gravure-40patch-v5-lab.txt'));
+      await target.waitForFunction(() => (window as any).LinearizationState?.getGlobalData()?.filename === 'gravure-40patch-v5-lab.txt');
+      await target.waitForTimeout(400);
+      return target.evaluate(() => ((window as any).buildFile() as string).split('\n').filter((line) => line && !line.startsWith('#')).join(','));
+    };
+    await page.addInitScript((key) => window.localStorage.setItem(key, 'densitySolver'), STORAGE_KEY);
+    expect(await run(page)).toBe(await run(await (await browser.newContext()).newPage()));
   });
 
   test('keeps primary Options text readable in dark mode', async ({ page }) => {

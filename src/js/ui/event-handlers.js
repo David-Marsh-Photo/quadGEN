@@ -1359,8 +1359,7 @@ function rebuildLabEntryForNormalization(entry) {
     return updated;
 }
 
-function refreshLinearizationDataForNormalization(options = {}) {
-    const silent = !!options?.silent;
+function refreshLinearizationDataForNormalization() {
     const mode = getLabNormalizationMode();
     const printer = getCurrentPrinter();
     const channels = printer?.channels || [];
@@ -1846,12 +1845,10 @@ function refreshLinearizationDataForNormalization(options = {}) {
         }
     }
 
-    if (!silent) {
-        const isDensity = mode === LAB_NORMALIZATION_MODES.DENSITY;
-        const modeLabel = isDensity ? 'log-density (optical)' : 'perceptual L*';
-        const extraNote = isDensity ? ' — .quad exports note optical-density mode.' : '';
-        showStatus(`Linearization normalization set to ${modeLabel}${extraNote}`);
-    }
+    const isDensity = mode === LAB_NORMALIZATION_MODES.DENSITY;
+    const modeLabel = isDensity ? 'log-density (optical)' : 'perceptual L*';
+    const extraNote = isDensity ? ' — .quad exports note optical-density mode.' : '';
+    showStatus(`Linearization normalization set to ${modeLabel}${extraNote}`);
 }
 
 const scheduleNormalizationRefresh = debounce(() => {
@@ -6752,7 +6749,71 @@ function ensureContrastIntentDefault() {
     }
 }
 
+// Rebuild the correction for the active intent. Curves, limits, scale and baked per-channel corrections stay.
+function rebuildCorrectionForIntent() {
+    const globalData = LinearizationState.getGlobalData?.();
+    if (globalData && isLabLinearizationData(globalData)) {
+        const applied = LinearizationState.globalApplied;
+        const baseline = LinearizationState.getGlobalBaselineCurves?.();
+        const updated = rebuildLabEntryForNormalization({ ...globalData, originalSamples: undefined });
+        LinearizationState.setGlobalData(updated, true, { source: LinearizationState.getGlobalDataSource?.() });
+        if (baseline) {
+            LinearizationState.setGlobalBaselineCurves(baseline);
+        }
+        // Rendered with the correction on, so switching it back on later finds the new curves.
+        const corrected = {};
+        (getCurrentPrinter()?.channels || []).forEach((channelName) => {
+            const end = InputValidator.clampEnd(getChannelRow(channelName)?.querySelector('.end-input')?.value || 0);
+            if (end > 0) corrected[channelName] = make256(end, channelName, true);
+        });
+        LinearizationState.setGlobalCorrectedCurves(corrected);
+        LinearizationState.globalApplied = applied;
+        globalScope.invalidateMake256Cache?.();
+
+        updateAppState({ linearizationData: updated, linearizationApplied: applied });
+        getStateManager().set('linearization.global.data', updated, { skipHistory: true });
+        if (isBrowser) {
+            globalScope.linearizationData = updated;
+            globalScope.linearizationApplied = applied;
+        }
+    }
+
+    (getCurrentPrinter()?.channels || []).forEach((channelName) => {
+        const entry = LinearizationState.getPerChannelData?.(channelName);
+        if (entry && !entry.bakedIntoBaseline && isLabLinearizationData(entry)) {
+            const updated = rebuildLabEntryForNormalization({ ...entry, originalSamples: undefined });
+            LinearizationState.setPerChannelData(channelName, updated, LinearizationState.isPerChannelEnabled(channelName));
+            syncPerChannelAppState(channelName, updated);
+        }
+    });
+}
+
+// Smart points hold the correction itself, so a new intent could only reach them by discarding edits.
+function smartPointsHoldCorrection() {
+    const globalData = LinearizationState.getGlobalData?.();
+    if (!globalData || !isLabLinearizationData(globalData)) return false;
+    const sources = getLoadedQuadData?.()?.sources || {};
+    return !!LinearizationState.isGlobalBaked?.()
+        || (getCurrentPrinter()?.channels || []).some((channelName) => isSmartCurveSourceTag(sources[channelName]));
+}
+
+function showIntentNote(message) {
+    const note = isBrowser ? document.getElementById('contrastIntentNote') : null;
+    if (!note) return;
+    note.textContent = message;
+    note.classList.toggle('hidden', !message);
+}
+
 function setContrastIntent(id, params = {}, source = 'preset') {
+    if (smartPointsHoldCorrection()) {
+        if (elements.contrastIntentSelect) {
+            elements.contrastIntentSelect.value = getAppState().contrastIntent?.id || 'linear';
+        }
+        showIntentNote('Intent not changed: Smart points already hold this correction. Reload the .quad, set the intent, then load the measurement.');
+        return;
+    }
+    showIntentNote('');
+
     const preset = getPreset(id) || {};
     const mergedParams = { ...(preset.params || {}), ...params };
     const intent = {
@@ -6767,17 +6828,7 @@ function setContrastIntent(id, params = {}, source = 'preset') {
         globalScope.contrastIntent = intent;
     }
 
-    const globalData = LinearizationState.getGlobalData?.();
-    const hasGlobalLab = !!(globalData && isLabLinearizationData(globalData));
-    const channels = getCurrentPrinter()?.channels || [];
-    const hasPerChannelLab = channels.some((channelName) => {
-        const entry = LinearizationState.getPerChannelData?.(channelName);
-        return !!(entry && isLabLinearizationData(entry));
-    });
-
-    if (hasGlobalLab || hasPerChannelLab) {
-        refreshLinearizationDataForNormalization({ silent: true });
-    }
+    rebuildCorrectionForIntent();
 
     if (typeof updateIntentDropdownState === 'function') {
         updateIntentDropdownState();

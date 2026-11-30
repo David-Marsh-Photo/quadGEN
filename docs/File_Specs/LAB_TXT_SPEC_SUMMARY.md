@@ -40,7 +40,7 @@ Implementation Notes
 - The method applies corrections to a linear baseline; it does not attempt full ICC‑style color management.
 - The result is a neutral correction curve to be combined with quadGEN’s printer‑space pipeline.
 - The **Simple Scaling** pipeline is the default consumer of these samples: it multiplies each channel’s plotted curve by a smoothed gain envelope with ±15 % clamps (K/MK fixed) and redistributes overflow into darker reserves. Switch to the **Density Solver** pipeline from ⚙️ Options when you need the ladder-based redistribution described below.
-- When the **Density Solver** pipeline is enabled (⚙️ Options → Correction method), the normalized ramp and its incremental density deltas feed the density solver described in `docs/features/channel-density-solver.md`. The solver:
+- When the **Density Solver** pipeline is enabled (currently unavailable), the normalized ramp and its incremental density deltas feed the density solver described in `docs/features/channel-density-solver.md`. The solver:
   - Computes `ΔDensity` between successive samples (perceptual or log-density depending on the import toggle).
   - Cross-references the active `.quad` curves to calculate channel share at each sample (`draw_channel / Σ draw_all`).
   - Finds dominance windows per channel to establish a **density constant**—the maximum darkening that ink has demonstrated on its own.

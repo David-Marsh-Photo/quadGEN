@@ -8,10 +8,9 @@ export const CORRECTION_METHODS = Object.freeze({
 const STORAGE_KEY = 'quadgen.correctionMethod.v1';
 const listeners = new Set();
 
-function sanitizeMethod(value) {
-    if (value === CORRECTION_METHODS.DENSITY_SOLVER) {
-        return CORRECTION_METHODS.DENSITY_SOLVER;
-    }
+// The Density Solver exports wrong curves ("Known failure" in docs/features/channel-density-solver.md), so
+// every request for it resolves to Simple Scaling. A stored preference is left in place.
+function sanitizeMethod() {
     return CORRECTION_METHODS.SIMPLE_SCALING;
 }
 

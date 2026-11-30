@@ -2152,7 +2152,7 @@ export function getHelpGlossaryHTML(){
         <dd>Undo entry created from a “Before:”/“After:” capture. quadGEN automatically rewinds to the matching “Before:” snapshot, then stores both states together so redo replays the pair in the correct order.</dd>
 
         <dt>Simple Scaling correction</dt>
-        <dd>Primary correction path that scales channel curves from the measured vs target ratios, redistributing overflow based on density reserves. Each pass clamps auto-lifts to +15 % per channel, keeps K/MK from auto-raising, and backfills any excess into darker reserves so highlights don’t double in one shot. The density solver is automatically integrated when multi-ink redistribution is required.</dd>
+        <dd>Primary correction path that scales channel curves from the measured vs target ratios, redistributing overflow based on density reserves. Each pass clamps auto-lifts to +15 % per channel, keeps K/MK from auto-raising, and backfills any excess into darker reserves so highlights don’t double in one shot. The Density Solver is unavailable until it is repaired.</dd>
 
         <dt>Smart curve</dt>
         <dd>Adaptive curve model in quadGEN defined by editable key points and monotonic interpolation. Smart curves allow precise local edits while preserving smoothness and avoiding overshoot, enabling efficient linearization and correction workflows.</dd>
