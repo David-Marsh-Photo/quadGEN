@@ -29,6 +29,8 @@ This changelog follows a concise, user-facing format. Engineering details live i
 - A channel's **Revert** button returns its Smart points to the measurement, at the current limit. It did nothing when no global correction was loaded, or unlocked the correction so that it could be applied twice; it was also disabled after a nudge.
 - Turning Edit Mode off and on again no longer applies a global correction a second time, and a per-channel file loaded after Edit Mode keeps the global correction.
 - In Edit Mode, changing LAB smoothing or density mode gives the same curve as with Edit Mode off, and changing it back returns the curve. Channels with edited points keep them, and a message names them.
+- A `.quad` that cannot be loaded says why, and the same file can be chosen again once it is fixed.
+- The ink-limit warning names channels that stay at their limit ("K stays at its ink limit from 49.8% input"). It claimed "≥99% ink", and appeared for bell channels that only touch their limit.
 
 ### Removed
 - _Nothing yet._

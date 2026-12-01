@@ -119,3 +119,22 @@ test('messages describe what happened: scaling and smoothing', async ({ page }) 
   await page.evaluate(() => (document.getElementById('labDensityModeToggle') as HTMLInputElement).click());
   await expect.poll(async () => (await seen.jsonValue()).some((text) => /normalization set to log-density/.test(text))).toBe(true);
 });
+
+test('a .quad that cannot be loaded says why and leaves the loaded one alone', async ({ page }) => {
+  await open(page);
+  await loadQuad(page);
+  const before = await page.evaluate(() => (window as any).buildFile());
+  const errors = page.locator('#statusContainer .status-line.is-error');
+  const files: [string, string, RegExp][] = [
+    ['curve.txt', '1', /Error loading curve\.txt: .*\.quad file/],
+    ['empty.quad', '', /Error loading empty\.quad: No \.quad file content/],
+    ['short.quad', '## QuadToneRIP K\n1\n2\n', /Error loading short\.quad: Invalid \.quad data count/]
+  ];
+  for (const [name, text, message] of files) {
+    await page.setInputFiles('#quadFile', { name, mimeType: 'text/plain', buffer: Buffer.from(text) });
+    await expect(errors.last()).toContainText(message);
+    // A cleared input lets the operator pick the same file again once it is fixed.
+    await expect(page.locator('#quadFile')).toHaveValue('');
+  }
+  expect(await page.evaluate(() => (window as any).buildFile())).toBe(before);
+});

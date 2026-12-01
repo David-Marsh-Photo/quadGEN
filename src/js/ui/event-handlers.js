@@ -4,6 +4,7 @@
 import { elements, getCurrentPrinter, setLoadedQuadData, getLoadedQuadData, getLoadedCurve, ensureLoadedQuadData, getAppState, updateAppState, TOTAL, getPlotSmoothingPercent, setPlotSmoothingPercent, getCorrectionGain, getReferenceQuadData, setReferenceQuadData, clearReferenceQuadData, isReferenceQuadLoaded } from '../core/state.js';
 import { getStateManager } from '../core/state-manager.js';
 import { ensureChannelLock, setChannelLock, isChannelLocked, updateChannelLockBounds, subscribeToChannelLock, clampAbsoluteToChannelLock, getChannelLockInfo, getLockedChannels, getGlobalScaleLockMessage } from '../core/channel-locks.js';
+import { collectCurveWarnings } from '../core/curve-warnings.js';
 import { sanitizeFilename, debounce, formatScalePercent, syncToggleState, initializeToggle } from './ui-utils.js';
 import { generateFilename, downloadFile, readFileAsText } from '../files/file-operations.js';
 import { loadReferenceQuadFile } from '../files/reference-quad-loader.js';
@@ -196,7 +197,6 @@ let latestCoverageSummary = null;
 const COVERAGE_INDICATOR_TOLERANCE = 0.003;
 const COVERAGE_INDICATOR_FLOAT_EPSILON = 1e-6;
 
-const SATURATION_THRESHOLD = 0.995;
 const PLOT_SMOOTHING_PEAK_EPSILON = 0.5;
 
 function captureCoverageSummarySnapshot() {
@@ -349,50 +349,6 @@ function applyDensityStateToRow(row, state) {
     }
     const channelAttribute = row.getAttribute('data-channel');
     updateCoverageIndicatorForRow(row, channelAttribute);
-}
-
-function formatSamplePercent(index) {
-    const pct = (index / 255) * 100;
-    return `${pct.toFixed(1).replace(/\\.0$/, '')}%`;
-}
-
-function collectCurveWarnings(entries) {
-    const saturationByChannel = new Map();
-    const saturationByIndex = new Map();
-
-    entries.forEach((entry) => {
-        const curve = entry?.curve;
-        const endValue = Math.max(0, Number(entry?.currentEnd) || 0);
-        if (!Array.isArray(curve) || curve.length === 0 || endValue <= 0) {
-            return;
-        }
-
-        for (let i = 0; i < curve.length; i += 1) {
-            const value = curve[i];
-            const inputPercent = (i / 255) * 100;
-            if (value >= endValue * SATURATION_THRESHOLD && inputPercent < 95) {
-                if (!saturationByChannel.has(entry.channelName)) {
-                    saturationByChannel.set(entry.channelName, formatSamplePercent(i));
-                }
-                const names = saturationByIndex.get(i) || [];
-                names.push(entry.channelName);
-                saturationByIndex.set(i, names);
-            }
-        }
-    });
-
-    const warnings = [];
-    saturationByChannel.forEach((percent, channel) => {
-        warnings.push(`${channel} channel reaches ≥99% ink near ${percent}`);
-    });
-
-    saturationByIndex.forEach((names, index) => {
-        if (names.length >= 2) {
-            warnings.push(`Multiple channels (${names.join(', ')}) saturate near ${formatSamplePercent(index)}`);
-        }
-    });
-
-    return warnings;
 }
 
 function setRevertInProgress(active) {
@@ -4693,8 +4649,7 @@ function initializeFileHandlers() {
 
                     // Check file type
                     if (!file.name.toLowerCase().endsWith('.quad')) {
-                        console.error('Please select a .quad file');
-                        return;
+                        throw new Error('Please select a .quad file');
                     }
 
                     // Read file content
@@ -4706,8 +4661,7 @@ function initializeFileHandlers() {
                     console.log('📁 Parsed result:', parsed);
 
                     if (!parsed.valid) {
-                        console.error(`Error parsing .quad file: ${parsed.error}`);
-                        return;
+                        throw new Error(parsed.error);
                     }
 
                     // Clear active measurement data so intent remap can enable after load
@@ -4785,6 +4739,7 @@ function initializeFileHandlers() {
 
                 } catch (error) {
                     console.error('Error loading .quad file:', error);
+                    showStatus(`Error loading ${file.name}: ${error.message}`);
                 }
 
                 // Clear the file input for next use

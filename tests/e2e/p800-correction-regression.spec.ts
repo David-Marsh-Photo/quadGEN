@@ -55,6 +55,7 @@ test.describe('P800_21K global correction regression', () => {
 
     const quadPath = resolve('data/P800_21K.quad');
     await page.setInputFiles('#quadFile', quadPath);
+    await page.waitForFunction(() => (window as any).getLoadedQuadData?.()?.filename === 'P800_21K.quad');
 
     const baselineSamples = await captureChartSamples(page);
     expect(baselineSamples).not.toBeNull();
