@@ -804,6 +804,16 @@ export function getChannelShapeMeta(channelName = null) {
     return { ...(meta || {}) };
 }
 
+/**
+ * The channel's curve as loaded: the quad's own, with its per-channel correction when one is baked in.
+ * @param {string} channelName
+ * @returns {Array<number>|null}
+ */
+export function getLoadedCurve(channelName) {
+    const data = getLoadedQuadData();
+    return data?.perChannelCurves?.[channelName] || data?.originalCurves?.[channelName] || null;
+}
+
 export function ensureLoadedQuadData(initialValue = { curves: {}, sources: {}, normalizeToEndChannels: {} }) {
     if (!appState.loadedQuadData) {
         appState.loadedQuadData = typeof initialValue === 'function' ? initialValue() : { ...initialValue };

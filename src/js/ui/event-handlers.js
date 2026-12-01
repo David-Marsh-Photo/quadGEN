@@ -1,7 +1,7 @@
 // quadGEN UI Event Handlers
 // Centralized event handler management for UI interactions
 
-import { elements, getCurrentPrinter, setLoadedQuadData, getLoadedQuadData, ensureLoadedQuadData, getAppState, updateAppState, TOTAL, getPlotSmoothingPercent, setPlotSmoothingPercent, getCorrectionGain, getReferenceQuadData, setReferenceQuadData, clearReferenceQuadData, isReferenceQuadLoaded } from '../core/state.js';
+import { elements, getCurrentPrinter, setLoadedQuadData, getLoadedQuadData, getLoadedCurve, ensureLoadedQuadData, getAppState, updateAppState, TOTAL, getPlotSmoothingPercent, setPlotSmoothingPercent, getCorrectionGain, getReferenceQuadData, setReferenceQuadData, clearReferenceQuadData, isReferenceQuadLoaded } from '../core/state.js';
 import { getStateManager } from '../core/state-manager.js';
 import { ensureChannelLock, setChannelLock, isChannelLocked, updateChannelLockBounds, subscribeToChannelLock, clampAbsoluteToChannelLock, getChannelLockInfo, getLockedChannels, getGlobalScaleLockMessage } from '../core/channel-locks.js';
 import { sanitizeFilename, debounce, formatScalePercent, syncToggleState, initializeToggle } from './ui-utils.js';
@@ -33,7 +33,7 @@ import { updateProcessingDetail, updateSessionStatus } from './graph-status.js';
 import { LinearizationState, normalizeLinearizationEntry, validateLinearizationData, getEditedDisplayName, getBasePointCountLabel } from '../data/linearization-utils.js';
 import { maybeAutoRaiseInkLimits } from '../core/auto-raise-on-import.js';
 import { ControlPoints, extractAdaptiveKeyPointsFromValues, KP_SIMPLIFY, isSmartCurve, isSmartCurveSourceTag, rescaleSmartCurveForInkLimit, refreshPlotSmoothingSnapshotsForSmartEdit } from '../curves/smart-curves.js';
-import { isEditModeEnabled, setEditMode, populateChannelDropdown, refreshSmartCurvesFromMeasurements, reinitializeChannelSmartCurves, persistSmartPoints, setGlobalBakedState, isSmartPointDragActive, loadMeasurementOutsideEditMode } from './edit-mode.js';
+import { isEditModeEnabled, setEditMode, populateChannelDropdown, refreshSmartCurvesFromMeasurements, reinitializeChannelSmartCurves, ensureSmartKeyPointsForChannel, persistSmartPoints, setGlobalBakedState, isSmartPointDragActive, loadMeasurementOutsideEditMode } from './edit-mode.js';
 import { getTargetRelAt } from '../data/lab-parser.js';
 import { postLinearizationSummary } from './labtech-summaries.js';
 import { updatePreview } from './quad-preview.js';
@@ -46,8 +46,7 @@ import {
     updateRevertButtonsState,
     computeGlobalRevertState,
     pointsMatch,
-    resetSmartPointsForChannels,
-    resetChannelSmartPointsToMeasurement
+    resetSmartPointsForChannels
 } from './revert-controls.js';
 import { showStatus } from './status-service.js';
 import { initializeHelpSystem } from './help-system.js';
@@ -1362,19 +1361,67 @@ function rebuildLabEntryForNormalization(entry) {
 function refreshLinearizationDataForNormalization() {
     if (correctionIsLive()) {
         rebuildLiveCorrection();
-        updateInkChart();
-        updateSessionStatus();
-        try {
-            postLinearizationSummary();
-        } catch (err) {
-            console.warn('Failed to post summary after rebuilding the correction:', err);
-        }
-        updateCoverageIndicators();
-        (getCurrentPrinter()?.channels || []).forEach((channelName) => updateProcessingDetail(channelName));
-        debouncedPreviewUpdate();
+        refreshAfterCorrectionChange();
         return;
     }
-    keepInkLimits(rebuildCurvesForNormalization);
+    if (getLoadedQuadData?.()?.correctionMethod === CORRECTION_METHODS.DENSITY_SOLVER) {
+        keepInkLimits(rebuildCurvesForNormalization);
+        return;
+    }
+
+    // Smart points hold the correction. Seed unedited channels again from the new one; keep edited ones.
+    const globalData = LinearizationState.getGlobalData?.();
+    const correcting = !!globalData && isLabLinearizationData(globalData)
+        && (LinearizationState.globalApplied || LinearizationState.isGlobalBaked?.());
+    const sources = getLoadedQuadData?.()?.sources || {};
+    const smart = (getCurrentPrinter()?.channels || []).filter((channelName) => isSmartCurveSourceTag(sources[channelName]));
+    const edited = smart.filter(hasEditedPoints);
+    const reseeded = correcting ? smart.filter((channelName) => !edited.includes(channelName)) : [];
+    returnSmartChannelsToLoadedQuad(reseeded);
+    rebuildLiveCorrection();
+    reseedChannels(reseeded);
+    refreshAfterCorrectionChange();
+    if (correcting && edited.length) {
+        showStatus(`${edited.join(', ')} ${edited.length === 1 ? 'keeps its' : 'keep their'} edited points`);
+    }
+}
+
+function hasEditedPoints(channelName) {
+    const loadedData = getLoadedQuadData?.();
+    const seed = loadedData?._seedKeyPoints?.[channelName];
+    return seed
+        ? !pointsMatch(seed, loadedData.keyPoints?.[channelName])
+        : !!loadedData?.keyPointsMeta?.[channelName]?.smartTouched;
+}
+
+// Seed Smart points from the corrected curve. While the correction counts as baked the curve is rendered
+// without it, so that state is lifted for the moment.
+function reseedChannels(channelNames) {
+    const bakedMeta = LinearizationState.getGlobalBakedMeta?.();
+    const { globalApplied } = LinearizationState;
+    LinearizationState.setGlobalBakedMeta(null);
+    LinearizationState.globalApplied = globalApplied || !!bakedMeta;
+    channelNames.forEach((channelName) => {
+        reinitializeChannelSmartCurves(channelName, { forceIfEditModeEnabling: true });
+        if (isEditModeEnabled()) {
+            ensureSmartKeyPointsForChannel(channelName);
+        }
+    });
+    LinearizationState.globalApplied = globalApplied;
+    LinearizationState.setGlobalBakedMeta(bakedMeta);
+}
+
+function refreshAfterCorrectionChange() {
+    updateInkChart();
+    updateSessionStatus();
+    try {
+        postLinearizationSummary();
+    } catch (err) {
+        console.warn('Failed to post summary after rebuilding the correction:', err);
+    }
+    updateCoverageIndicators();
+    (getCurrentPrinter()?.channels || []).forEach((channelName) => updateProcessingDetail(channelName));
+    debouncedPreviewUpdate();
 }
 
 // Smart points hold the correction, so their curves have to be rebuilt to change it.
@@ -2110,7 +2157,7 @@ function initializeLabNormalizationHandlers() {
         const widen = mapSmoothingPercentToWiden(percent);
         showStatus(`LAB smoothing set to ${percent}% (noise band ×${widen.toFixed(2)}).`);
         const numeric = Number(percent) || 0;
-        if (numeric <= 0 && !correctionIsLive()) {
+        if (numeric <= 0 && getLoadedQuadData?.()?.correctionMethod === CORRECTION_METHODS.DENSITY_SOLVER) {
             try {
                 keepInkLimits(() => {
                     restoreZeroSmoothingSnapshot(LinearizationState.getGlobalData?.()?.filename);
@@ -2977,6 +3024,11 @@ function rebaseChannelsToCorrectedCurves(channelNames = [], options = {}) {
         }
 
         let currentEnd = InputValidator.clampEnd(endInput.getAttribute('data-base-end') ?? endInput.value);
+        // A newer per-channel file replaces the one already in the curve.
+        if (isPerChannelSource && loadedData.perChannelCurves?.[channelName] && loadedData.originalCurves?.[channelName]) {
+            loadedData.curves[channelName] = loadedData.originalCurves[channelName].slice();
+            loadedData.baselineEnd[channelName] = maxOfCurve(loadedData.originalCurves[channelName]);
+        }
         if (options.resetEndsToBaseline) {
             if (!loadedData._originalBaselineEnd) {
                 loadedData._originalBaselineEnd = {};
@@ -3213,7 +3265,7 @@ function rebaseChannelsToCorrectedCurves(channelNames = [], options = {}) {
 
         let finalCurve = entry.curve;
         let effectiveEnd = Array.isArray(finalCurve) && finalCurve.length ? Math.max(...finalCurve) : 0;
-        if (plotSmoothingPercent <= 0) {
+        if (plotSmoothingPercent <= 0 && !isPerChannelSource) {
             const originalTarget = (() => {
                 const stored = Number(loadedData._plotSmoothingOriginalEnds?.[channelName]);
                 if (Number.isFinite(stored) && stored > 0) {
@@ -3272,6 +3324,9 @@ function rebaseChannelsToCorrectedCurves(channelNames = [], options = {}) {
         entry.currentEnd = effectiveEnd;
         loadedData.curves[channelName] = finalCurve.slice();
         loadedData.rebasedCurves[channelName] = finalCurve.slice();
+        if (isPerChannelSource) {
+            loadedData.perChannelCurves = { ...loadedData.perChannelCurves, [channelName]: finalCurve.slice() };
+        }
         if (plotSmoothingPercent <= 0) {
             loadedData.rebasedSources[channelName] = finalCurve.slice();
             if (loadedData._zeroSmoothingCurves) {
@@ -3614,10 +3669,16 @@ function restoreChannelsToRebasedSources(channelNames = [], options = {}) {
     return restoredChannels;
 }
 
+// Every channel's curve as loaded, per-channel corrections included.
+export function getLoadedCurves() {
+    const names = Object.keys(getLoadedQuadData?.()?.originalCurves || {});
+    return Object.fromEntries(names.map((name) => [name, getLoadedCurve(name)]).filter(([, curve]) => Array.isArray(curve)));
+}
+
 export function restoreOriginalCurvesForGlobalReplacement() {
     const loadedData = getLoadedQuadData?.();
-    const originalCurves = loadedData?.originalCurves;
-    if (!originalCurves || typeof originalCurves !== 'object') {
+    const originalCurves = getLoadedCurves();
+    if (!Object.keys(originalCurves).length) {
         return [];
     }
 
@@ -3657,7 +3718,7 @@ export function restoreOriginalCurvesForGlobalReplacement() {
 function returnSmartChannelsToLoadedQuad(channels) {
     const loadedData = getLoadedQuadData?.();
     const sources = loadedData?.sources || {};
-    const baselines = LinearizationState.getGlobalBaselineCurves?.() || loadedData?.originalCurves || {};
+    const baselines = { ...getLoadedCurves(), ...LinearizationState.getGlobalBaselineCurves?.(), ...loadedData?.perChannelCurves };
     const curves = {};
     channels.filter((ch) => isSmartCurveSourceTag(sources[ch]) && baselines[ch]).forEach((ch) => {
         const end = getBaseEndFromInput(getChannelRow(ch)?.querySelector('.end-input'));
@@ -3677,8 +3738,8 @@ const undoable = (description, change) => getHistoryManager().recordSnapshotChan
 // Left behind, they would stop the channel from taking the new correction.
 export function clearSmartStateForMeasurement(channelNames = null) {
     const loadedData = getLoadedQuadData?.();
-    if (!loadedData?.originalCurves) return;
-    (channelNames || Object.keys(loadedData.originalCurves)).forEach((channelName) => {
+    if (!loadedData) return;
+    (channelNames || Object.keys(loadedData.originalCurves || {})).forEach((channelName) => {
         ['keyPoints', 'keyPointsMeta', 'sources', '_seedKeyPoints'].forEach((key) => {
             delete loadedData[key]?.[channelName];
         });
@@ -3815,9 +3876,9 @@ function usePrintBlackSource(cropped) {
         return { channelName, share: unedited > 0 ? end / unedited : 1 };
     });
     if (!cropped) {
-        source.bakedCurves = Object.fromEntries(Object.entries(loadedData.curves)
-            .filter(([channelName]) => LinearizationState.getPerChannelData(channelName)?.bakedIntoBaseline));
+        source.perChannelCurves = loadedData.perChannelCurves;
     }
+    loadedData.perChannelCurves = cropped ? source.perChannelCurves : undefined;
     source.cropped = cropped;
     loadedData.originalCurves = cropCurvesToBlack(curves, 100);
     loadedData._originalBaselineEnd = { ...baselineEnd };
@@ -3830,9 +3891,9 @@ function usePrintBlackSource(cropped) {
     restoreOriginalCurvesForGlobalReplacement();
     reapplyCurrentGlobalScale({ skipHistory: true, reason: 'printBlackToggle' });
     if (cropped) {
-        Object.assign(curves, source.bakedCurves);
-        Object.entries(source.bakedCurves || {}).forEach(([channelName, curve]) => {
-            ['curves', 'rebasedCurves', 'rebasedSources', 'plotBaseCurves', 'plotBaseCurvesBaseline'].forEach((key) => {
+        Object.assign(curves, source.perChannelCurves);
+        Object.entries(source.perChannelCurves || {}).forEach(([channelName, curve]) => {
+            ['plotBaseCurves', 'plotBaseCurvesBaseline'].forEach((key) => {
                 loadedData[key][channelName] = curve.slice();
             });
         });
@@ -5084,8 +5145,8 @@ function initializeFileHandlers() {
             try {
                 const baselineData = getLoadedQuadData?.();
                 if (baselineData) {
-                    const originalCurves = baselineData.originalCurves;
-                    if (originalCurves && typeof LinearizationState.setGlobalBaselineCurves === 'function') {
+                    const originalCurves = getLoadedCurves();
+                    if (Object.keys(originalCurves).length && typeof LinearizationState.setGlobalBaselineCurves === 'function') {
                         const clonedOriginal = {};
                         Object.keys(originalCurves).forEach((name) => {
                             const curve = originalCurves[name];
@@ -5574,8 +5635,8 @@ function applyIntentToLoadedCurve() {
             const oldSource = loadedData.sources?.[channelName];
 
             let newCurve;
-            const originalCurveForChannel = Array.isArray(loadedData.originalCurves?.[channelName])
-                ? loadedData.originalCurves[channelName]
+            const originalCurveForChannel = Array.isArray(getLoadedCurve(channelName))
+                ? getLoadedCurve(channelName)
                 : null;
 
             if (restoringLinear) {
@@ -6016,6 +6077,11 @@ export function setupChannelRow(tr) {
             const normalized = normalizeAndValidateLinearizationImport(parsed, file.name);
 
             undoable(`Load ${channelName} correction`, () => {
+            // Points seeded under a global correction hold it. Start from the channel's own curve, so this correction
+            // is applied below the global one, as it is with Edit Mode off.
+            if (LinearizationState.isGlobalBaked?.() || LinearizationState.isGlobalEnabled?.()) {
+                returnSmartChannelsToLoadedQuad([channelName]);
+            }
             perChannelLinearizationMap[channelName] = normalized;
             perChannelEnabledMap[channelName] = true;
             perChannelFilenamesMap[channelName] = file.name;
@@ -6076,13 +6142,9 @@ export function setupChannelRow(tr) {
             updateInkChart();
             debouncedPreviewUpdate();
 
-            // Reinitialize Smart Curves if edit mode is active
-            if (typeof globalScope.reinitializeChannelSmartCurves === 'function') {
-                try {
-                    globalScope.reinitializeChannelSmartCurves(channelName);
-                } catch (err) {
-                    console.warn('[per-channel] Failed to reinitialize Smart Curves for', channelName, err);
-                }
+            // With Edit Mode on, or the global correction held in points, this channel's points must be seeded again.
+            if (isEditModeEnabled() || LinearizationState.isGlobalBaked?.()) {
+                reseedChannels([channelName]);
             }
 
             updateSessionStatus();
@@ -6182,37 +6244,15 @@ export function setupChannelRow(tr) {
             try {
                 const manager = typeof getStateManager === 'function' ? getStateManager() : null;
                 const loadedData = ensureLoadedQuadData(() => ({ curves: {}, sources: {}, keyPoints: {}, keyPointsMeta: {}, baselineEnd: {}, rebasedCurves: {}, rebasedSources: {} }));
-                let restoredBaselines = [];
 
                 if (hasMeasurement) {
-                    restoredBaselines = restoreChannelsToRebasedSources([channelName]);
-
+                    // The correction is in the channel's loaded curve, so return to that at the current limit. The
+                    // toggle stays locked: switching it on would apply the correction a second time.
+                    returnSmartChannelsToLoadedQuad([channelName]);
                     tr.removeAttribute('data-allow-toggle');
-                    try {
-                        measurement.edited = false;
-                        delete measurement.bakedIntoBaseline;
-                    } catch (err) {}
-                    perChannelEnabledMap[channelName] = true;
-                    LinearizationState.setPerChannelData(channelName, measurement, true);
-                    syncPerChannelAppState(channelName, measurement);
-                    existingPerChannelData = measurement;
-
-                    if (typeof DEBUG_LOGS !== 'undefined' && DEBUG_LOGS) {
-                        console.log(`[DEBUG REVERT] Restoring Smart points for ${channelName}`);
-                    }
-
-                    const restoreResult = resetChannelSmartPointsToMeasurement(channelName, {
-                        skipUiRefresh: true,
-                        forceReinitialize: true
-                    });
-
-                    if (typeof DEBUG_LOGS !== 'undefined' && DEBUG_LOGS) {
-                        const refreshed = ControlPoints.get(channelName)?.points?.length || null;
-                        console.log(`[DEBUG REVERT] Post-restore state for ${channelName}`, {
-                            restoredFromSeed: restoreResult?.restoredFromSeed,
-                            pointCount: refreshed,
-                            rebasedBaselineRestored: restoredBaselines.includes(channelName)
-                        });
+                    measurement.edited = false;
+                    if (isEditModeEnabled()) {
+                        reseedChannels([channelName]);
                     }
                 } else {
                     tr.setAttribute('data-allow-toggle', 'true');
@@ -6281,9 +6321,8 @@ export function setupChannelRow(tr) {
 
                 refreshPerChannelDisplay();
 
-                if (perChannelToggle) {
-                    perChannelToggle.disabled = false;
-                    perChannelToggle.checked = hasMeasurement;
+                if (perChannelToggle && hasMeasurement) {
+                    lockBakedPerChannelToggle(perChannelToggle);
                 }
 
                 showStatus(hasMeasurement
@@ -6711,7 +6750,9 @@ function rebuildLiveCorrection() {
         const applied = LinearizationState.globalApplied;
         const baseline = LinearizationState.getGlobalBaselineCurves?.();
         const updated = rebuildLabEntryForNormalization({ ...globalData, originalSamples: undefined });
+        const bakedMeta = LinearizationState.getGlobalBakedMeta?.();
         LinearizationState.setGlobalData(updated, true, { source: LinearizationState.getGlobalDataSource?.() });
+        LinearizationState.setGlobalBakedMeta(bakedMeta);
         if (baseline) {
             LinearizationState.setGlobalBaselineCurves(baseline);
         }

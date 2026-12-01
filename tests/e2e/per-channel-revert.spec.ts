@@ -23,8 +23,6 @@ test.describe('Per-channel measurement revert', () => {
     }, null, { timeout: 15_000 });
 
     await page.locator('#editModeToggleBtn').click();
-    await page.locator('#editRecomputeBtn').click();
-
     await page.waitForFunction(() => {
       const win = window as typeof window & { ControlPoints?: any };
       const points = win.ControlPoints?.get('MK')?.points;
@@ -36,11 +34,15 @@ test.describe('Per-channel measurement revert', () => {
       return win.ControlPoints?.get('MK')?.points ?? [];
     });
 
+    await page.locator('#editRecomputeBtn').click();
+    await page.waitForFunction((seedCount) => {
+      const win = window as typeof window & { ControlPoints?: any };
+      return win.ControlPoints?.get('MK')?.points?.length !== seedCount;
+    }, beforePoints.length);
+
     const revertButton = page.locator('tr[data-channel="MK"] button.per-channel-revert');
-    await expect(revertButton).toBeVisible();
-    if (await revertButton.isEnabled()) {
-      await revertButton.click();
-    }
+    await expect(revertButton).toBeEnabled();
+    await revertButton.click();
 
     const revertState = await page.evaluate(() => {
       const win = window as typeof window & { ControlPoints?: any };

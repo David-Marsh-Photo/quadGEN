@@ -4303,9 +4303,8 @@ export function buildBaseCurve(endValue, channelName, smartCurveDetected = false
         const preferOriginalBaseline = !!(options && options.preferOriginalBaseline);
         const sourceTag = data?.sources?.[channelName];
         const isTaggedSmart = isSmartCurveSourceTag(sourceTag);
-        const originalCurve = Array.isArray(data?.originalCurves?.[channelName])
-            ? data.originalCurves[channelName]
-            : null;
+        const loadedOriginal = data?.perChannelCurves?.[channelName] || data?.originalCurves?.[channelName];
+        const originalCurve = Array.isArray(loadedOriginal) ? loadedOriginal : null;
 
         if (data && data.curves && data.curves[channelName]) {
             if (typeof DEBUG_LOGS !== 'undefined' && DEBUG_LOGS) {

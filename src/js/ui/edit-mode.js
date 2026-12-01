@@ -14,8 +14,8 @@ import {
     extractAdaptiveKeyPointsFromValues,
     toRelativeOutput,
     toAbsoluteOutput,
-    KP_SIMPLIFY
-} from '../curves/smart-curves.js';
+    KP_SIMPLIFY,
+    isSmartCurveSourceTag } from '../curves/smart-curves.js';
 import { LinearizationState } from '../data/linearization-utils.js';
 import { getChannelRow } from './channel-registry.js';
 import { getStateManager } from '../core/state-manager.js';
@@ -92,6 +92,7 @@ function getFallbackCurveSamples(channelName) {
     const data = typeof getLoadedQuadData === 'function' ? getLoadedQuadData() : null;
     if (!data) return null;
     const sources = [
+        data.perChannelCurves?.[channelName],
         data.originalCurves?.[channelName],
         data.plotBaseCurves?.[channelName],
         data.rebasedCurves?.[channelName],
@@ -1794,7 +1795,7 @@ export function selectSmartPointOrdinal(channelName, ordinal, options = {}) {
  * Ensure Smart key points exist for a channel
  * @param {string} channelName - Channel name
  */
-function ensureSmartKeyPointsForChannel(channelName) {
+export function ensureSmartKeyPointsForChannel(channelName) {
     const { points } = ControlPoints.get(channelName);
 
     // If no points exist, create default linear ramp
@@ -1882,6 +1883,11 @@ export function reinitializeChannelSmartCurves(channelName, options = {}) {
     const existingPoints = existing?.points || null;
     const existingMeta = getLoadedQuadData()?.keyPointsMeta?.[channelName] || {};
     const isDefaultRamp = isDefaultRampPoints(existingPoints);
+    // Points seeded from a global correction hold it already; sampling them would apply it again. A caller that
+    // wants new points returns the channel to its loaded curve first, which clears this.
+    if (existingMeta.measurementSeed?.scope === 'global' && isSmartCurveSourceTag(getLoadedQuadData()?.sources?.[channelName])) {
+        return;
+    }
     if (existingMeta.smartTouched && !isDefaultRamp) {
         console.log(`[EDIT MODE] Skip reinitializing ${channelName} - Smart curve already edited`);
         return;

@@ -276,11 +276,13 @@ export function updateRevertButtonsState() {
       if (!button) return;
 
       const perEntry = LinearizationState.getPerChannelData(channel);
-      const hasMeasurement = !!(perEntry && isMeasurementData(perEntry));
+      const hasMeasurement = !!perEntry;
       const meta = getLoadedQuadData()?.keyPointsMeta?.[channel];
       const channelState = channelStates?.[channel];
       const touched = channelState ? channelState.touched : !!meta?.smartTouched;
-      const hasEdits = touched;
+      const loaded = getLoadedQuadData();
+      const seed = loaded?._seedKeyPoints?.[channel];
+      const hasEdits = seed ? !pointsMatch(seed, loaded.keyPoints?.[channel]) : touched;
       const enabled = hasMeasurement && hasEdits;
       button.disabled = !enabled;
       if (typeof DEBUG_LOGS !== 'undefined' && DEBUG_LOGS && channel === 'MK') {

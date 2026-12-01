@@ -25,6 +25,10 @@ This changelog follows a concise, user-facing format. Engineering details live i
 - The **Filmic (soft shoulder)** intent no longer turns a measurement correction into solid black.
 - Changing Contrast Intent rebuilds only the correction. It no longer discards ink-limit changes, Global Scale, Smart edits or per-channel corrections.
 - Loading a LAB, CGATS or manual L* measurement while Edit Mode is on now gives the same curve as loading it with Edit Mode off. Before, it could export a badly wrong curve, and channels with inserted, deleted or undone point edits kept the uncorrected curve.
+- A **per-channel correction** stays with its channel. Turning Edit Mode on dropped it when no global correction was loaded, and loading a global correction afterwards dropped it while still listing it. A newer per-channel file replaces the first instead of stacking on it, and keeps the channel's ink limit.
+- A channel's **Revert** button returns its Smart points to the measurement, at the current limit. It did nothing when no global correction was loaded, or unlocked the correction so that it could be applied twice; it was also disabled after a nudge.
+- Turning Edit Mode off and on again no longer applies a global correction a second time, and a per-channel file loaded after Edit Mode keeps the global correction.
+- In Edit Mode, changing LAB smoothing or density mode gives the same curve as with Edit Mode off, and changing it back returns the curve. Channels with edited points keep them, and a message names them.
 
 ### Removed
 - _Nothing yet._

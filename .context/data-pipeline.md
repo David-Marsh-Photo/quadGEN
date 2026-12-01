@@ -49,6 +49,11 @@ Smoothing is a noise-band fit, not an averaging window:
 3. **Edit Mode**: Smart Curves generated from LAB-corrected data
 4. **Revert**: remove Smart/edited/baked state, restore the measurement-derived curves and baselines, and keep the loaded measurement applied
 
+### Per-Channel Corrections
+- Baked into the channel's curve on load (entry disabled, toggle locked). `loadedData.perChannelCurves[ch]` keeps that curve and `originalCurves[ch]` stays the quad's own
+- Use `getLoadedCurve(ch)` / `getLoadedCurves()` as the base for a global load, Edit Mode seeding, or Revert; `originalCurves` alone drops the correction
+- Smart points seeded under a global correction hold it. Return the channel with `returnSmartChannelsToLoadedQuad()` and then `reseedChannels()`; sampling them again applies the correction twice
+
 ### Revert Operation (Critical)
 ```javascript
 // CORRECT revert workflow:

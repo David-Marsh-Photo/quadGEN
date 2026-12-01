@@ -18,7 +18,7 @@ import { parseManualLstarData as coreParseManualLstarData } from '../parsers/fil
 import { maybeAutoRaiseInkLimits } from '../core/auto-raise-on-import.js';
 import { getHistoryManager } from '../core/history-manager.js';
 import { reapplyCurrentGlobalScale } from '../core/scaling-utils.js';
-import { LIMITS_RETURNED_MESSAGE, clearSmartStateForMeasurement, dropPrintBlackSource, restoreOriginalCurvesForGlobalReplacement, setLimitsEdited } from './event-handlers.js';
+import { LIMITS_RETURNED_MESSAGE, clearSmartStateForMeasurement, dropPrintBlackSource, getLoadedCurves, restoreOriginalCurvesForGlobalReplacement, setLimitsEdited } from './event-handlers.js';
 import { loadMeasurementOutsideEditMode } from './edit-mode.js';
 import { CORRECTION_METHODS } from '../core/correction-method.js';
 import { createDialogFocusController } from './dialog-focus.js';
@@ -419,7 +419,7 @@ function applyManualLinearizationState(validation, normalizationMode, correction
       });
       return hasAny ? clone : null;
     };
-    const baselineSnapshot = cloneMap(baselineData?.originalCurves)
+    const baselineSnapshot = cloneMap(getLoadedCurves())
       || cloneMap(baselineData?.plotBaseCurvesBaseline)
       || cloneMap(baselineData?._plotSmoothingOriginalCurves)
       || cloneMap(baselineData?.curves);
