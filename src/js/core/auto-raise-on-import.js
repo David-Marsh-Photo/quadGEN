@@ -6,6 +6,7 @@ import { getCurrentPrinter, getLoadedQuadData } from './state.js';
 import { getStateManager } from './state-manager.js';
 import { registerDebugNamespace } from '../utils/debug-registry.js';
 import { setCompositeAutoRaiseSummary } from './composite-debug.js';
+import { make256 } from './processing-pipeline.js';
 
 const auditState = {
     lastRun: null
@@ -58,23 +59,6 @@ function resolveChannels(scope = 'global', explicitlyNamed = null) {
     }
 
     return uniqueChannels(names);
-}
-
-function gatherCandidateArrays(entry) {
-    if (!entry || typeof entry !== 'object') {
-        return [];
-    }
-    const arrays = [];
-    const pushIfArray = (value) => {
-        if (Array.isArray(value) && value.length > 0) {
-            arrays.push(value);
-        }
-    };
-    pushIfArray(entry.samples);
-    pushIfArray(entry.previewSamples);
-    pushIfArray(entry.originalSamples);
-    pushIfArray(entry.originalData);
-    return arrays;
 }
 
 function getCoverageSnapshot() {
@@ -196,36 +180,11 @@ function evaluateCoverageDecision(summary, channelName, targetNormalized) {
     };
 }
 
-export function computeAutoRaiseTargetPercent(entry) {
-    const arrays = gatherCandidateArrays(entry);
-    if (!arrays.length) {
-        return 0;
-    }
-
-    let maxValue = 0;
-    arrays.forEach((arr) => {
-        arr.forEach((value) => {
-            const numeric = Number(value);
-            if (Number.isFinite(numeric)) {
-                maxValue = Math.max(maxValue, numeric);
-            }
-        });
-    });
-
-    if (!Number.isFinite(maxValue) || maxValue <= 0) {
-        return 0;
-    }
-
-    if (maxValue > 100) {
-        // Fall back to 100% for unexpected value ranges (e.g., 16-bit curves)
-        return 100;
-    }
-
-    if (maxValue > 1.0001) {
-        return Math.min(100, maxValue);
-    }
-
-    return Math.min(100, maxValue * 100);
+// Percent of full ink the channel's curve asks for, before rendering clips it at the limit. A correction maps
+// input positions, so it can never ask for more than the curve's own peak, and its samples (which end at 1
+// whatever the limit) say nothing about ink.
+function requestedPeakPercent(channelName, endValue) {
+    return endValue > 0 ? (Math.max(0, ...make256(endValue, channelName, false, { normalizeToEnd: false })) / 65535) * 100 : 0;
 }
 
 export function getAutoRaiseAuditState() {
@@ -238,7 +197,7 @@ export function clearAutoRaiseAuditState() {
     auditState.lastRun = null;
 }
 
-export function maybeAutoRaiseInkLimits(entry, options = {}) {
+export function maybeAutoRaiseInkLimits(_entry, options = {}) {
     const flagEnabled = isAutoRaiseInkLimitsEnabled();
     const inBrowser = typeof document !== 'undefined';
     const context = {
@@ -263,14 +222,7 @@ export function maybeAutoRaiseInkLimits(entry, options = {}) {
         return result;
     }
 
-    const targetPercent = computeAutoRaiseTargetPercent(entry);
     result.evaluated = true;
-    result.targetPercent = targetPercent;
-
-    if (!Number.isFinite(targetPercent) || targetPercent <= 0) {
-        recordAudit(result);
-        return result;
-    }
 
     const channels = resolveChannels(context.scope, context.channelName);
     if (!channels.length) {
@@ -356,9 +308,6 @@ export function maybeAutoRaiseInkLimits(entry, options = {}) {
         ? Math.max(0, options.epsilonPercent)
         : 0.05;
     const coverageSummary = getCoverageSnapshot();
-    const targetNormalized = Number.isFinite(targetPercent)
-        ? Math.max(0, Math.min(1, targetPercent / 100))
-        : null;
     if (coverageSummary && typeof coverageSummary === 'object') {
         result.coverageSummary = coverageSummary;
     }
@@ -390,7 +339,7 @@ export function maybeAutoRaiseInkLimits(entry, options = {}) {
             result.blocked.push({
                 channelName,
                 currentPercent,
-                desiredPercent: targetPercent,
+                desiredPercent: 0,
                 reason: 'disabled-channel',
                 coverage: null
             });
@@ -402,6 +351,15 @@ export function maybeAutoRaiseInkLimits(entry, options = {}) {
             const endValue = Number(stateEntry?.endValue) || 0;
             console.log('[auto-raise] evaluating channel', channelName, { baseline, percent, endValue });
         }
+
+        const currentEnd = Number(stateEntry?.endValue) || Number(baselineEndMap?.[channelName]) || 0;
+        const currentLimitPercent = Number(stateEntry?.percentage) || (currentEnd / 65535) * 100;
+        const targetPercent = requestedPeakPercent(channelName, currentEnd);
+        result.targetPercent = Math.max(result.targetPercent, targetPercent);
+        if (targetPercent <= currentLimitPercent + epsilon) {
+            return;
+        }
+        const targetNormalized = Math.max(0, Math.min(1, targetPercent / 100));
 
         const coverageDecision = evaluateCoverageDecision(coverageSummary, channelName, targetNormalized);
         const coverageSnapshot = coverageDecision.entrySnapshot || null;
@@ -529,9 +487,8 @@ export function maybeAutoRaiseInkLimits(entry, options = {}) {
 registerDebugNamespace('autoRaiseInkLimits', {
     getAutoRaiseAuditState,
     clearAutoRaiseAuditState,
-    computeAutoRaiseTargetPercent,
     maybeAutoRaiseInkLimits
 }, {
     exposeOnWindow: typeof window !== 'undefined',
-    windowAliases: ['getAutoRaiseAuditState', 'computeAutoRaiseTargetPercent']
+    windowAliases: ['getAutoRaiseAuditState']
 });

@@ -1,28 +1,15 @@
 import { describe, expect, test, beforeEach, afterEach, vi } from 'vitest';
-import { computeAutoRaiseTargetPercent, maybeAutoRaiseInkLimits, clearAutoRaiseAuditState } from '../../src/js/core/auto-raise-on-import.js';
+import { maybeAutoRaiseInkLimits, clearAutoRaiseAuditState } from '../../src/js/core/auto-raise-on-import.js';
 import { setCompositeAutoRaiseSummary, getCompositeDebugState, resetCompositeDebugState, storeCompositeDebugSession } from '../../src/js/core/composite-debug.js';
 import { setAutoRaiseInkLimitsEnabled } from '../../src/js/core/feature-flags.js';
 import * as SmartCurves from '../../src/js/curves/smart-curves.js';
 import * as State from '../../src/js/core/state.js';
 import * as StateManager from '../../src/js/core/state-manager.js';
+import * as Pipeline from '../../src/js/core/processing-pipeline.js';
 
-describe('computeAutoRaiseTargetPercent', () => {
-  test('returns 0 for invalid entries', () => {
-    expect(computeAutoRaiseTargetPercent(null)).toBe(0);
-    expect(computeAutoRaiseTargetPercent({})).toBe(0);
-    expect(computeAutoRaiseTargetPercent({ samples: [] })).toBe(0);
-  });
-
-  test('scales fractional samples to percent', () => {
-    const entry = { samples: [0, 0.25, 0.5, 0.75] };
-    expect(computeAutoRaiseTargetPercent(entry)).toBeCloseTo(75, 3);
-  });
-
-  test('returns raw percent when samples exceed 1', () => {
-    const entry = { samples: [0, 1.2, 1.5] };
-    expect(computeAutoRaiseTargetPercent(entry)).toBeCloseTo(1.5, 3);
-  });
-});
+// The channel's curve before rendering clips it, peaking at `percent` of full ink.
+const renderedPeak = (percent) => vi.spyOn(Pipeline, 'make256')
+  .mockReturnValue([0, Math.round(32767 * percent / 100), Math.round(65535 * percent / 100)]);
 
 describe('maybeAutoRaiseInkLimits coverage alignment', () => {
   const originalDocument = global.document;
@@ -73,7 +60,25 @@ describe('maybeAutoRaiseInkLimits coverage alignment', () => {
     }
   });
 
+  test('leaves a channel alone when its curve fits its limit, whatever the LUT samples are', () => {
+    const ensureSpy = vi.spyOn(SmartCurves, 'ensureInkLimitForAbsoluteTarget');
+    renderedPeak(60);
+    const result = maybeAutoRaiseInkLimits({ samples: [0, 0.5, 1] }, { scope: 'channel', channelName: 'K', emitStatus: false });
+    expect(ensureSpy).not.toHaveBeenCalled();
+    expect(result.adjustments).toEqual([]);
+    expect(result.blocked).toEqual([]);
+  });
+
+  test('asks for exactly the peak of the curve', () => {
+    const ensureSpy = vi.spyOn(SmartCurves, 'ensureInkLimitForAbsoluteTarget').mockReturnValue(null);
+    renderedPeak(72);
+    maybeAutoRaiseInkLimits({ samples: [0, 0.5, 1] }, { scope: 'channel', channelName: 'K', emitStatus: false });
+    expect(ensureSpy).toHaveBeenCalledTimes(1);
+    expect(ensureSpy.mock.calls[0][1]).toBeCloseTo(72, 2);
+  });
+
   test('skips auto-raise when coverage headroom remains', () => {
+    renderedPeak(85);
     const ensureSpy = vi.spyOn(SmartCurves, 'ensureInkLimitForAbsoluteTarget').mockReturnValue(null);
     global.getCompositeCoverageSummary = () => ({
       K: {
@@ -83,7 +88,7 @@ describe('maybeAutoRaiseInkLimits coverage alignment', () => {
       }
     });
 
-    const result = maybeAutoRaiseInkLimits({ samples: [0, 0.85] }, {
+    const result = maybeAutoRaiseInkLimits({ samples: [0, 0.5, 1] }, {
       scope: 'channel',
       channelName: 'K',
       label: 'coverage test',
@@ -103,6 +108,7 @@ describe('maybeAutoRaiseInkLimits coverage alignment', () => {
   });
 
   test('raises when coverage exhausted across all channels', () => {
+    renderedPeak(90);
     const ensureSpy = vi.spyOn(SmartCurves, 'ensureInkLimitForAbsoluteTarget').mockReturnValue({
       raised: true,
       previousPercent: 60,
@@ -123,7 +129,7 @@ describe('maybeAutoRaiseInkLimits coverage alignment', () => {
       }
     });
 
-    const result = maybeAutoRaiseInkLimits({ samples: [0, 0.9] }, {
+    const result = maybeAutoRaiseInkLimits({ samples: [0, 0.5, 1] }, {
       scope: 'channel',
       channelName: 'K',
       label: 'coverage exhaustion',
@@ -139,6 +145,7 @@ describe('maybeAutoRaiseInkLimits coverage alignment', () => {
   });
 
   test('skips auto-raise when a partner channel retains coverage headroom', () => {
+    renderedPeak(92);
     const ensureSpy = vi.spyOn(SmartCurves, 'ensureInkLimitForAbsoluteTarget').mockReturnValue(null);
     global.getCompositeCoverageSummary = () => ({
       K: {
@@ -153,7 +160,7 @@ describe('maybeAutoRaiseInkLimits coverage alignment', () => {
       }
     });
 
-    const result = maybeAutoRaiseInkLimits({ samples: [0, 0.92] }, {
+    const result = maybeAutoRaiseInkLimits({ samples: [0, 0.5, 1] }, {
       scope: 'channel',
       channelName: 'K',
       label: 'handoff available',

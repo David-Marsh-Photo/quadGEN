@@ -166,19 +166,12 @@ Goal: validate the kernel smoother reshapes steep roll-offs without violating th
 Document the measured deltas; if the kernel path exceeds 0.07 or flattens the transition, attach the debug payload with notes.
 
 ## Auto-Raise × Coverage Interoperability
-Goal: ensure auto-raising ink limits remains visible in coverage diagnostics without changing solver determinism.
+Goal: confirm a correction that fits the channel limits raises nothing.
 
 ### Manual Steps:
-1. Open `index.html`, click ⚙️ Options, and enable **Auto-raise ink limits after import**.
-2. Load `data/P800_K36C26LK25_V6.quad` via **Load .quad** and wait for the status toast to clear.
-3. Load `data/P800_K36C26LK25_V6.txt` via **Load LAB / Manual** (global import). Expect multiple status toasts announcing the auto-raised channels (K, C, LK at minimum).
-4. Inspect `window.getCompositeDebugState?.().summary` and confirm:
-   - `autoRaisedEnds` lists the channels that were raised.
-   - Each auto-raised entry reports a `reason` (`coverage-exhausted` when a raise occurred, `coverage-available`/`handoff-available` when it was skipped) so coverage-driven decisions are visible without digging through the status log.
-   - `coverageSummary` reports the refreshed per-channel ceilings and usage after the raise.
-5. Reload the LAB file once more and confirm the summary is deterministic.
-
-Document pass/fail and attach the screenshots. If the raised-channel entries, reasons, or refreshed coverage summary are missing, note the console output from `window.getCompositeDebugState()` in your test log.
+1. Open `index.html` and enable **Auto-raise ink limits after import**.
+2. Load `data/P800_K36C26LK25_V6.quad`, then `data/P800_K36C26LK25_V6.txt`.
+3. Every percent and End field keeps its value, and no status message announces a raise.
 
 ## Edit Mode — XY Input Stability
 Goal: ensure editing the `X,Y` field does not rescale the entire curve when channel ink limits are below 100%.
@@ -207,17 +200,11 @@ Goal: ensure per-channel lock buttons prevent ink limit edits and clamp Smart cu
 Record the result (with screenshots if the clamp fails or inputs remain editable while locked).
 
 ## Auto-Raise Ink Limit (Flagged)
-Goal: validate the gated auto-raise helper lifts ink limits after loading high-output corrections and reports blocked channels when locks are active.
+Goal: confirm auto-raise follows the channel's curve, not the correction's numbers. Raising and the lock case are covered by `tests/e2e/auto-raise-on-import.spec.ts` and `tests/core/auto-raise-on-import.test.js`.
 
 ### Manual Steps:
-1. Load `index.html`, open the ⚙️ Options panel, and enable **Auto-raise ink limits after import** (the toggle defaults to off; turn it on for this run).
-2. Set the K channel to 50% via the percent input and confirm the End reflects the lower ceiling.
-3. Import a global LAB correction that peaks above 50%—`testdata/TRIFORCE_V4.txt` or `P800_K36C26LK25_V6.txt` work well.
-4. Expect a status toast such as `K ink limit changed to 64% (auto-raised for global correction)`, the K percent field to update, and `window.getCompositeDebugState().summary.autoRaisedEnds` to list K with `locked: false`.
-5. Undo once and confirm both the correction and ink limit revert to their prior values.
-6. Re-open ⚙️ Options to confirm the toggle remains on, lock the K channel, repeat steps 2–3, and verify: no End change occurs, a lock-specific status appears, and `autoRaisedEnds` records the blocked state (`locked: true`).
-
-Document the observed percent values, status messages, and composite summary output in the regression log.
+1. Enable **Auto-raise ink limits after import**, load a `.quad`, and lower K to half its limit.
+2. Load a measurement, a `.cube` and an `.acv` in turn. No limit rises.
 
 ## Simple Scaling Default Pipeline
 Goal: ensure the Simple Scaling correction method loads by default and records the expected lift summary.

@@ -3,6 +3,8 @@
 ## Feature Overview
 Auto-raise preserves the shape of imported corrections by lifting channel ink limits just enough to match the requested output. When a LAB/CGATS/manual dataset, recompute, or `.quad` rebake asks for more ink than a channel’s current **End** allows, quadGEN can increase the limit automatically instead of clipping the curve to a flat plateau.
 
+> **What counts as needing more ink.** The channel's own curve, before rendering clips or normalizes it, peaks above its limit. A LUT, ACV or measurement maps *input positions*, so it can never ask for more than that peak, and its samples (which end at 1 for every channel) are not ink amounts. None of the current global or per-channel corrections triggers a raise; reading the samples as percent of full ink used to raise every channel to 100 %.
+
 ## Operator Workflow
 - Toggle the behaviour from ⚙️ Options → **Auto-raise ink limits after import** (defaults to **off** so studios control when headroom can move).
 - Load a correction source. If any channel needs more ink than its End permits, quadGEN:
@@ -13,7 +15,7 @@ Auto-raise preserves the shape of imported corrections by lifting channel ink li
 
 ## Implementation Details
 - The feature flag lives in persisted app settings (`autoRaiseInkLimitsOnImport`). Runtime helpers (and dev console toggles) read from `FeatureFlags.autoRaiseInkLimitsOnImport`.
-- After each correction load finishes smoothing, the pipeline samples all 256 points and asks `ensureInkLimitForAbsoluteTarget()` to validate maximum ink levels per channel.
+- After each correction load, `maybeAutoRaiseInkLimits()` renders each channel's 256 points with `make256(end, channel, false, { normalizeToEnd: false })` and, only when that peak exceeds the limit, asks `ensureInkLimitForAbsoluteTarget()` to validate maximum ink levels per channel.
 - `ensureInkLimitForAbsoluteTarget()`:
   - Skips work when the channel is locked or when the measured peak stays within `currentEnd` + epsilon (0.05 %).
   - Computes the minimal required End, clamps it, rescales existing Smart key points so their absolute outputs stay constant, and refreshes `printerManager` baselines for global scaling.

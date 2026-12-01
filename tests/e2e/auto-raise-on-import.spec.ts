@@ -1,114 +1,120 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import { resolve } from 'path';
 import { pathToFileURL } from 'url';
 import { openGlobalCorrectionTab } from '../utils/history-helpers';
 
 test.describe('Auto-raise ink limits on import (flagged)', () => {
-  test('global correction raises channel end when samples exceed limit', async ({ page }) => {
-    const indexUrl = pathToFileURL(resolve('index.html')).href;
-
-    await page.goto(indexUrl);
+  const enable = async (page: Page) => {
     await openGlobalCorrectionTab(page);
-
-    const autoRaiseToggle = page.locator('#autoRaiseInkToggle');
-    await autoRaiseToggle.waitFor({ state: 'visible', timeout: 15000 });
-    if (!(await autoRaiseToggle.isChecked())) {
-      await autoRaiseToggle.click();
-    }
-    await page.waitForFunction(
-      () => typeof window.quadGenActions !== 'undefined',
-      null,
-      { timeout: 15000 },
-    );
-
+    const toggle = page.locator('#autoRaiseInkToggle');
+    await toggle.waitFor({ state: 'visible', timeout: 15000 });
+    if (!(await toggle.isChecked())) await toggle.click();
+  };
+  const ends = (page: Page) => page.evaluate(() =>
+    [...document.querySelectorAll('tr[data-channel] .end-input')].map((el) => (el as HTMLInputElement).value));
+  const exported = (page: Page) => page.evaluate(() =>
+    ((window as any).buildFile() as string).split('\n').filter((line) => line && !line.startsWith('#')).join(','));
+  const perChannel = {
+    name: 'per-k.txt', mimeType: 'text/plain',
+    buffer: Buffer.from(['GRAY\tLAB_L\tLAB_A\tLAB_B', '0\t95\t0\t0', '25\t80\t0\t0', '50\t55\t0\t0', '75\t35\t0\t0', '100\t18\t0\t0'].join('\n'))
+  };
+  const loadGlobal = (file: string) => async (page: Page) => {
+    await page.setInputFiles('#linearizationFile', resolve(file));
+    await page.waitForFunction((name) => window.LinearizationState?.getGlobalData?.()?.filename === name, file.split('/').pop());
+    await page.waitForTimeout(400);
+  };
+  const smoothing = async (page: Page) => {
     await page.evaluate(() => {
-      window.quadGenActions?.setChannelValue('K', 50);
+      const slider = document.getElementById('labSmoothingPercentSlider') as HTMLInputElement;
+      slider.value = '100';
+      slider.dispatchEvent(new Event('input', { bubbles: true }));
     });
-
-    const beforePercent = await page.evaluate(() => {
-      const input = document.querySelector('tr[data-channel="K"] .percent-input') as HTMLInputElement | null;
-      return input?.getAttribute('data-base-percent') ?? input?.value ?? null;
-    });
-
-    expect(beforePercent).toBeTruthy();
-    expect(Number(beforePercent)).toBeCloseTo(50, 1);
-
-    await page.evaluate(() => {
-      window.getHistoryManager?.()?.clear?.();
-    });
-
-    await page.evaluate(() => {
-      const samples = Array.from({ length: 256 }, (_, index) => {
-        const t = index / 255;
-        return Math.min(0.8, t * 0.8);
+    await page.waitForTimeout(900);
+  };
+  const imports: Array<{ name: string; load: (page: Page) => Promise<void> }> = [
+    { name: 'LAB', load: loadGlobal('data/TRIFORCE_V4.txt') },
+    { name: 'cube', load: loadGlobal('testdata/s_curve_256.cube') },
+    { name: 'ACV', load: loadGlobal('testdata/midtone_lift.acv') },
+    { name: 'LAB, then smoothing', load: async (page) => { await loadGlobal('data/TRIFORCE_V4.txt')(page); await smoothing(page); } },
+    { name: 'LAB in Edit Mode', load: async (page) => {
+      await page.evaluate(() => (window as any).setEditMode(true));
+      await page.waitForTimeout(500);
+      await loadGlobal('data/TRIFORCE_V4.txt')(page);
+    } },
+    { name: 'per-channel LAB', load: async (page) => {
+      await page.setInputFiles('tr[data-channel="K"] input.per-channel-file', perChannel);
+      await page.waitForFunction(() => !!window.LinearizationState?.getPerChannelData?.('K'));
+      await page.waitForTimeout(400);
+    } },
+    { name: 'manual L*', load: async (page) => {
+      await page.evaluate(() => {
+        (window as any).openManualLstarModal();
+        const inputs = [...document.querySelectorAll('#lstarInputs .lstar-input')] as HTMLInputElement[];
+        [95, 80, 55, 35, 18].forEach((value, i) => {
+          inputs[i].value = String(value);
+          inputs[i].dispatchEvent(new Event('input', { bubbles: true }));
+        });
+        (document.getElementById('generateFromLstar') as HTMLButtonElement).click();
       });
-      samples[samples.length - 1] = 0.8;
-      const normalized = {
-        samples,
-        previewSamples: samples.slice(),
-        domainMin: 0,
-        domainMax: 1,
-        format: 'LAB',
-        filename: 'auto-raise-test.txt',
-        edited: false,
+      await page.waitForFunction(() => !!window.LinearizationState?.globalApplied);
+      await page.waitForTimeout(400);
+    } }
+  ];
+
+  for (const { name, load } of imports) {
+    test(`a correction that fits the limits changes nothing: ${name}`, async ({ page, browser }) => {
+      const run = async (target: Page, on: boolean) => {
+        await target.goto(pathToFileURL(resolve('index.html')).href);
+        await target.waitForFunction(() => typeof window.getLoadedQuadData === 'function');
+        await target.waitForTimeout(700);
+        if (on) await enable(target);
+        await target.setInputFiles('#quadFile', resolve('data/TRIFORCE_V4.quad'));
+        await target.waitForFunction(() => window.getLoadedQuadData?.()?.filename === 'TRIFORCE_V4.quad');
+        await target.waitForTimeout(400);
+        const before = await ends(target);
+        await load(target);
+        const after = await ends(target);
+        // Seeding Smart points rounds a limit by a few units, with auto-raise on or off.
+        after.forEach((end, i) => expect(Math.abs(Number(end) - Number(before[i]))).toBeLessThanOrEqual(20));
+        return { after, curves: await exported(target) };
       };
-      window.quadGenActions?._applyGlobalLinearization(normalized, 'auto-raise-test.txt', '256 points', 'Auto-raise test');
+      const off = await run(await (await browser.newContext()).newPage(), false);
+      expect(await run(page, true)).toEqual(off);
     });
+  }
 
-    await page.waitForFunction(
-      () => {
-        const input = document.querySelector('tr[data-channel="K"] .percent-input') as HTMLInputElement | null;
-        if (!input) return false;
-        const base = input.getAttribute('data-base-percent') ?? input.value ?? '0';
-        return parseFloat(base) >= 79.5;
-      },
-      null,
-      { timeout: 15000 },
-    );
-
-    const { percentAfter, audit, summaryAutoRaise, historyEntries } = await page.evaluate(() => {
-      const input = document.querySelector('tr[data-channel="K"] .percent-input') as HTMLInputElement | null;
-      const percentValue = input?.getAttribute('data-base-percent') ?? input?.value ?? null;
-      const auditState = window.__quadDebug?.autoRaiseInkLimits?.getAutoRaiseAuditState?.() || null;
-      const summaryState = typeof window.getCompositeDebugState === 'function' ? window.getCompositeDebugState() : null;
-      const autoRaisedEnds = summaryState?.summary?.autoRaisedEnds || [];
-      const history = window.getHistoryManager?.();
-      const historyEntries = Array.isArray(history?.history)
-        ? history.history
-          .map((entry: any) => ({
-            kind: entry?.kind ?? null,
-            channelName: entry?.action?.channelName ?? null,
-            type: entry?.action?.type ?? null,
-            oldValue: entry?.action?.oldValue ?? null,
-            newValue: entry?.action?.newValue ?? null,
-          }))
-        : [];
+  test('a corrected curve above the limit raises it to exactly that peak, as one percent and one End entry', async ({ page }) => {
+    await page.goto(pathToFileURL(resolve('index.html')).href);
+    await enable(page);
+    await page.waitForFunction(() => typeof window.quadGenActions !== 'undefined');
+    await page.setInputFiles('#quadFile', resolve('data/TRIFORCE_V4.quad'));
+    await page.waitForFunction(() => window.getLoadedQuadData?.()?.filename === 'TRIFORCE_V4.quad');
+    await page.waitForTimeout(400);
+    const result = await page.evaluate(() => {
+      const w = window as any;
+      w.quadGenActions.setChannelValue('K', 50);
+      // A stored curve that peaks above the channel's 50% limit.
+      const ramp = Array.from({ length: 256 }, (_, i) => Math.round((i / 255) * 52428));
+      const data = w.getLoadedQuadData();
+      data.curves.K = ramp;
+      data.baselineEnd.K = 32768;
+      w.getHistoryManager().clear();
+      const samples = Array.from({ length: 256 }, (_, i) => i / 255);
+      w.quadGenActions._applyGlobalLinearization({ samples, previewSamples: samples.slice(), domainMin: 0, domainMax: 1, format: 'LAB', filename: 'raise.txt', edited: false }, 'raise.txt', '256 points', 'raise');
+      const row = document.querySelector('tr[data-channel="K"]')!;
       return {
-        percentAfter: percentValue,
-        audit: auditState,
-        summaryAutoRaise: autoRaisedEnds,
-        historyEntries,
+        percent: Number((row.querySelector('.percent-input') as HTMLInputElement).getAttribute('data-base-percent')),
+        audit: w.__quadDebug.autoRaiseInkLimits.getAutoRaiseAuditState(),
+        summary: w.getCompositeDebugState().summary?.autoRaisedEnds ?? [],
+        history: w.getHistoryManager().history.map((e: any) => ({ kind: e.kind, channelName: e.action?.channelName, type: e.action?.type, newValue: e.action?.newValue }))
       };
     });
-
-    expect(Number(percentAfter)).toBeGreaterThanOrEqual(79.5);
-    expect(audit?.adjustments?.length ?? 0).toBeGreaterThan(0);
-    expect(summaryAutoRaise.some((entry: any) => entry?.channel === 'K' && entry?.locked === false)).toBe(true);
-    expect(historyEntries).toHaveLength(2);
-    expect(historyEntries[0]).toMatchObject({
-      kind: 'channel',
-      channelName: 'K',
-      type: 'percentage',
-      newValue: 80,
-    });
-    expect(Number(historyEntries[0].oldValue)).toBeCloseTo(50, 1);
-    expect(historyEntries[1]).toEqual({
-      kind: 'channel',
-      channelName: 'K',
-      type: 'endValue',
-      oldValue: 32768,
-      newValue: 52428,
-    });
+    expect(result.percent).toBeCloseTo(80, 1);
+    expect(result.audit.adjustments.map((entry: any) => entry.channelName)).toEqual(['K']);
+    expect(result.summary.some((entry: any) => entry.channel === 'K' && entry.locked === false)).toBe(true);
+    expect(result.history).toHaveLength(2);
+    expect(result.history[0]).toMatchObject({ kind: 'channel', channelName: 'K', type: 'percentage' });
+    expect(result.history[1]).toMatchObject({ kind: 'channel', channelName: 'K', type: 'endValue', newValue: 52428 });
   });
 
   test('global correction does not revive disabled channels with zero baseline', async ({ page }) => {
@@ -176,7 +182,8 @@ test.describe('Auto-raise ink limits on import (flagged)', () => {
     expect(channelSnapshot.drawMeta.sort()).toEqual([...EXPECTED_ACTIVE_CHANNELS].sort());
     expect(autoRaiseAudit).not.toBeNull();
     if (autoRaiseAudit) {
-      expect(autoRaiseAudit.adjustments).toEqual([...EXPECTED_ACTIVE_CHANNELS].sort());
+      // This correction fits every channel's limit, so nothing is raised.
+      expect(autoRaiseAudit.adjustments).toEqual([]);
       EXPECTED_ACTIVE_CHANNELS.forEach((channel) => {
         expect(autoRaiseAudit.blocked.some((entry) => entry.channel === channel)).toBe(false);
       });
