@@ -1,13 +1,13 @@
 # quadGEN Architecture Map
 
-Generated on 2026-12-01T01:04:41.317Z
+Generated on 2026-12-01T03:52:29.427Z
 
 This diagram groups source modules by their primary directory and highlights cross-cluster dependencies.
 
 ```mermaid
 flowchart TD
   G_js_ai["Ai\n(4 modules)"]
-  G_js_core["Core\n(39 modules)"]
+  G_js_core["Core\n(40 modules)"]
   G_js_curves["Curves\n(2 modules)"]
   G_js_data["Data\n(11 modules)"]
   G_js_debug["Debug\n(1 modules)"]
@@ -47,7 +47,7 @@ flowchart TD
   G_js_parsers -->|5| G_js_data
   G_js_parsers -->|1| G_js_math
   G_js_parsers -->|1| G_js_utils
-  G_js_ui -->|75| G_js_core
+  G_js_ui -->|76| G_js_core
   G_js_ui -->|7| G_js_curves
   G_js_ui -->|17| G_js_data
   G_js_ui -->|5| G_js_files
@@ -72,7 +72,7 @@ flowchart TD
   - src/js/ai/ai-config.js
   - src/js/ai/ai-functions.js
   - src/js/ai/chat-interface.js
-- **Core** (39 modules)
+- **Core** (40 modules)
   - src/js/core/auto-raise-on-import.js
   - src/js/core/channel-locks.js
   - src/js/core/state-manager.js

@@ -16,6 +16,61 @@ export const VERSION_HISTORY = {
     },
     aboutDialog: []
   },
+  '5.4.0': {
+    date: '2026-11-30',
+    title: 'Print black, exact Undo & corrections applied once',
+    sections: {
+      ADDED: [
+        'Print black (Global Correction panel): choose which measured step becomes 100% black when a step before the last prints darkest, as with open bite in photopolymer gravure. Every channel\'s curve ends at that step, the readings are rescaled to match, and the loaded quad and readings are kept so any choice can be changed or undone. When an earlier step reads more than 0.25 L* darker than the last one, quadGEN offers it in one click; readings from several prints in one file are averaged first.'
+      ],
+      CHANGED: [
+        'The Density Solver is unavailable until it is repaired, because it exports flat or wrong curves. Measurements use Simple Scaling, including for anyone who had the Density Solver selected.',
+        'Contrast Intent is not changed while Smart points hold the correction, and a note under the menu says so. Set it before loading the measurement.'
+      ],
+      FIXED: [
+        'Undo and Redo take one click per action and restore every curve and limit exactly: ink limits, channel switches, Global Scale, loading or toggling a correction, Contrast Intent, Apply Intent, Edit Mode, nudges, X,Y edits, drags past the limit, bell shift and width, and Revert. Several had not been recorded, so Undo silently undid the previous action instead.',
+        'Revert to Measurement returns the loaded correction at the current limits. It stopped partway with an error and left channels uncorrected.',
+        'Ink limits, Global Scale, switched-off channels and per-channel corrections survive turning the correction off and on, LAB smoothing, density mode and plot smoothing, with or without Print black. A channel switched off could come back on at its full limit.',
+        'Setting an ink limit to 0 and back keeps the channel\'s curve.',
+        'Loading a correction still returns ink limits to the loaded .quad, and now says so.',
+        'Auto-raise ink limits after import no longer raises channels to 100% ink. It read the correction\'s own numbers, which always end at 100%, instead of the channel\'s curve; a channel is now raised only when its curve peaks above its limit, and only that far.',
+        'A global .cube or .acv correction is applied once. It had been stored in the curves and applied again on export, and loading one with Edit Mode on ignored the loaded quad. Correction Gain, ink limits and toggling now behave as they do for LAB, and a per-channel correction survives toggling the global one.',
+        'Changing an ink limit, or typing in the Global Scale field, no longer applies a loaded correction a second time. Only the edited channel changes, and no channel is turned into a Smart curve. Below 100% Correction Gain, channels no longer exceed their ink limit.',
+        'Status and error messages are shown again, over the top right of the chart. Errors stay longer and are not pushed out by routine messages.',
+        'The Filmic (soft shoulder) intent no longer turns a measurement correction into solid black.',
+        'Changing Contrast Intent rebuilds only the correction. It no longer discards ink-limit changes, Global Scale, Smart edits or per-channel corrections.',
+        'Loading a LAB, CGATS or manual L* measurement while Edit Mode is on now gives the same curve as loading it with Edit Mode off. Before, it could export a badly wrong curve, and channels with inserted, deleted or undone point edits kept the uncorrected curve.',
+        'A per-channel correction stays with its channel. Turning Edit Mode on dropped it when no global correction was loaded, and loading a global correction afterwards dropped it while still listing it. A newer per-channel file replaces the first instead of stacking on it, and keeps the channel\'s ink limit.',
+        'A channel\'s Revert button returns its Smart points to the measurement, at the current limit. It did nothing when no global correction was loaded, or unlocked the correction so that it could be applied twice; it was also disabled after a nudge.',
+        'Turning Edit Mode off and on again no longer applies a global correction a second time, and a per-channel file loaded after Edit Mode keeps the global correction.',
+        'In Edit Mode, changing LAB smoothing or density mode gives the same curve as with Edit Mode off, and changing it back returns the curve. Channels with edited points keep them, and a message names them.',
+        'A .quad that cannot be loaded says why, and the same file can be chosen again once it is fixed.',
+        'The ink-limit warning names channels that stay at their limit ("K stays at its ink limit from 49.8% input"). It claimed "≥99% ink", and appeared for bell channels that only touch their limit.',
+        'Partial-range targets whose response has already levelled off at Dmax or paper white are no longer extended as if it were still rising, which put tones up to 4 L* off (too dark for Dmax, too light for paper white). Targets that run from 0 to 100% are unchanged.',
+        'The easing of a sharp end cliff also covers cliffs that rise over the last two or three steps.'
+      ],
+      REMOVED: [],
+      DOCS: []
+    },
+    aboutDialog: [
+      {
+        label: 'Print black',
+        desc: 'Choose the measured step that becomes 100% black when an earlier step prints darkest, as with open bite in photopolymer gravure.'
+      },
+      {
+        label: 'Undo restores everything',
+        desc: 'Each action is one Undo step, and Undo and Redo restore every curve and ink limit exactly.'
+      },
+      {
+        label: 'Corrections applied once',
+        desc: 'LAB, manual L*, .cube, .acv and per-channel corrections are applied once, through ink limits, Edit Mode, Revert and toggling.'
+      },
+      {
+        label: 'Messages are back',
+        desc: 'Status and error messages show over the chart, including why a file could not be loaded.'
+      }
+    ]
+  },
   '5.3.1': {
     date: '2026-11-30',
     title: 'Default linearization reliability and accuracy fixes',
