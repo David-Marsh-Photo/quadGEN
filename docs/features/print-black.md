@@ -15,7 +15,7 @@ Several prints in one file are averaged per step before the darkest step is foun
 - **Quad:** every channel is resampled with PCHIP as `new(x) = old(x × black)`, so the ink mix at the chosen step becomes 100%. Ink limits are never scaled to reach it.
 - **Readings:** steps past black are dropped and the rest become `input ÷ black`.
 - **Invariant:** the result equals loading a quad cropped at that step together with the rescaled readings. The correction pipeline has no special case for it.
-- **Off:** turning the global correction off shows the quad as loaded; turning it on restores the cropped pair. Both are one undo step.
+- **Off:** turning the global correction off shows the loaded quad at its current limits and Global Scale; turning it on restores the cropped pair, its per-channel corrections included. Both are one undo step.
 - **Reset:** a new measurement, Manual L* entry or `.quad` starts again at 100%.
 - **Warning:** Smart edits, ink-limit changes and per-channel corrections would be lost in the rebuild, so the operator is asked first. Smart edits are found by comparing points with the ones Edit Mode seeded (`loadedData._seedKeyPoints`), so an undone edit does not warn. The check must not set `keyPointsMeta.smartTouched` on edits: Edit Mode skips reseeding flagged channels, which would leave a new measurement unapplied.
 - **Export:** the notes record `Print black: 99.8% step (L* 22.23)`.

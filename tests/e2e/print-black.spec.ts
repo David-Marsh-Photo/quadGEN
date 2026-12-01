@@ -172,12 +172,12 @@ for (const quad of [KCLK]) {
   });
 
   for (const scale of [100, 80]) {
-    // Off has always shown the quad unscaled, whatever Global Scale is set to.
+    // Off shows the loaded quad at the Global Scale in force.
     test(`undo and redo are one exact step, and Off shows the full quad: ${name}, scale ${scale}%`, async ({ page }) => {
       await open(page);
       await loadQuad(page, quad);
-      const full = await exported(page);
       if (scale !== 100) await setScale(page, scale);
+      const full = await exported(page);
       if (scale === 100) expect(full).toBe(quadValues(quad));
       await loadLab(page, REVERSED);
       const original = await exported(page);

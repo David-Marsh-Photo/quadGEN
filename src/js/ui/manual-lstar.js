@@ -18,7 +18,7 @@ import { parseManualLstarData as coreParseManualLstarData } from '../parsers/fil
 import { maybeAutoRaiseInkLimits } from '../core/auto-raise-on-import.js';
 import { getHistoryManager, syncGlobalHistoryState } from '../core/history-manager.js';
 import { reapplyCurrentGlobalScale } from '../core/scaling-utils.js';
-import { clearSmartStateForMeasurement, dropPrintBlackSource, restoreOriginalCurvesForGlobalReplacement, setLimitsEdited } from './event-handlers.js';
+import { LIMITS_RETURNED_MESSAGE, clearSmartStateForMeasurement, dropPrintBlackSource, restoreOriginalCurvesForGlobalReplacement, setLimitsEdited } from './event-handlers.js';
 import { loadMeasurementOutsideEditMode } from './edit-mode.js';
 import { CORRECTION_METHODS } from '../core/correction-method.js';
 import { createDialogFocusController } from './dialog-focus.js';
@@ -508,8 +508,12 @@ function applyManualLinearization(validation) {
     transactionId = history.beginTransaction('Apply manual L* correction');
     history.captureState('Before: Apply manual L* correction');
 
+    const limitsEdited = !!getLoadedQuadData?.()?._limitsEdited;
     loadMeasurementOutsideEditMode(() => applyManualLinearizationState(validation, normalizationMode, correctionData, normalized));
 
+    if (limitsEdited) {
+      showStatus(LIMITS_RETURNED_MESSAGE);
+    }
     syncGlobalHistoryState();
     history.captureState('After: Apply manual L* correction');
     history.commit(transactionId);

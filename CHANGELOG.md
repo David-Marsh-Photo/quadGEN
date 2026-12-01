@@ -13,6 +13,9 @@ This changelog follows a concise, user-facing format. Engineering details live i
 - Contrast Intent is not changed while Smart points hold the correction, and a note under the menu says so. Set it before loading the measurement.
 
 ### Fixed
+- Ink limits, Global Scale, switched-off channels and per-channel corrections survive turning the correction off and on, LAB smoothing, density mode and plot smoothing, with or without Print black. A channel switched off could come back on at its full limit.
+- Setting an ink limit to 0 and back keeps the channel's curve.
+- Loading a correction still returns ink limits to the loaded `.quad`, and now says so.
 - **Auto-raise ink limits after import** no longer raises channels to 100% ink. It read the correction's own numbers, which always end at 100%, instead of the channel's curve; a channel is now raised only when its curve peaks above its limit, and only that far.
 - A global `.cube` or `.acv` correction is applied once. It had been stored in the curves and applied again on export, and loading one with Edit Mode on ignored the loaded quad. Correction Gain, ink limits and toggling now behave as they do for LAB, and a per-channel correction survives toggling the global one.
 - Changing an ink limit, or typing in the Global Scale field, no longer applies a loaded correction a second time. Only the edited channel changes, and no channel is turned into a Smart curve. Below 100% Correction Gain, channels no longer exceed their ink limit.

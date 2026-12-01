@@ -1125,7 +1125,7 @@ function applyPlotSmoothingToLoadedChannels(percent) {
 }
 
 const schedulePlotSmoothingRefresh = debounce(() => {
-    applyPlotSmoothingToLoadedChannels(getPlotSmoothingPercent());
+    keepInkLimits(() => applyPlotSmoothingToLoadedChannels(getPlotSmoothingPercent()));
 }, 250);
 
 function resetPlotSmoothingCaches() {
@@ -1360,6 +1360,25 @@ function rebuildLabEntryForNormalization(entry) {
 }
 
 function refreshLinearizationDataForNormalization() {
+    if (correctionIsLive()) {
+        rebuildLiveCorrection();
+        updateInkChart();
+        updateSessionStatus();
+        try {
+            postLinearizationSummary();
+        } catch (err) {
+            console.warn('Failed to post summary after rebuilding the correction:', err);
+        }
+        updateCoverageIndicators();
+        (getCurrentPrinter()?.channels || []).forEach((channelName) => updateProcessingDetail(channelName));
+        debouncedPreviewUpdate();
+        return;
+    }
+    keepInkLimits(rebuildCurvesForNormalization);
+}
+
+// Smart points hold the correction, so their curves have to be rebuilt to change it.
+function rebuildCurvesForNormalization() {
     const mode = getLabNormalizationMode();
     const printer = getCurrentPrinter();
     const channels = printer?.channels || [];
@@ -2091,11 +2110,12 @@ function initializeLabNormalizationHandlers() {
         const widen = mapSmoothingPercentToWiden(percent);
         showStatus(`LAB smoothing set to ${percent}% (noise band ×${widen.toFixed(2)}).`);
         const numeric = Number(percent) || 0;
-        if (numeric <= 0) {
+        if (numeric <= 0 && !correctionIsLive()) {
             try {
-                const currentGlobal = LinearizationState.getGlobalData?.();
-                restoreZeroSmoothingSnapshot(currentGlobal?.filename);
-                applyPlotSmoothingToLoadedChannels(0);
+                keepInkLimits(() => {
+                    restoreZeroSmoothingSnapshot(LinearizationState.getGlobalData?.()?.filename);
+                    applyPlotSmoothingToLoadedChannels(0);
+                });
             } catch (err) {
                 if (typeof DEBUG_LOGS !== 'undefined' && DEBUG_LOGS) {
                     console.warn('[LabNormalization] Failed to restore zero snapshot on smoothing reset:', err);
@@ -3245,6 +3265,9 @@ function rebaseChannelsToCorrectedCurves(channelNames = [], options = {}) {
         loadedData.rebasedCurves[channelName] = finalCurve.slice();
         if (plotSmoothingPercent <= 0) {
             loadedData.rebasedSources[channelName] = finalCurve.slice();
+            if (loadedData._zeroSmoothingCurves) {
+                loadedData._zeroSmoothingCurves[channelName] = finalCurve.slice();
+            }
         } else if (!Array.isArray(loadedData.rebasedSources[channelName])) {
             loadedData.rebasedSources[channelName] = finalCurve.slice();
         }
@@ -3622,16 +3645,17 @@ export function restoreOriginalCurvesForGlobalReplacement() {
 
 // A measurement restarts from the loaded quad, so Smart points describing an earlier curve go with it.
 // Left behind, they would stop the channel from taking the new correction.
-export function clearSmartStateForMeasurement() {
+export function clearSmartStateForMeasurement(channelNames = null) {
     const loadedData = getLoadedQuadData?.();
     if (!loadedData?.originalCurves) return;
-    Object.keys(loadedData.originalCurves).forEach((channelName) => {
+    (channelNames || Object.keys(loadedData.originalCurves)).forEach((channelName) => {
         ['keyPoints', 'keyPointsMeta', 'sources', '_seedKeyPoints'].forEach((key) => {
             delete loadedData[key]?.[channelName];
         });
     });
 }
 
+const SEED_LIMIT_ROUNDING = Math.ceil(TOTAL * 0.0005);
 const maxOfCurve = (curve) => curve.reduce((max, value) => Math.max(max, value), 0);
 
 // A freshly loaded quad cropped at `blackInput`. `source` is the quad as the user loaded it
@@ -3679,6 +3703,8 @@ export function dropPrintBlackSource() {
         installPrintBlackQuad(source, 100);
     }
 }
+
+export const LIMITS_RETURNED_MESSAGE = 'Ink limits returned to the loaded .quad';
 
 // Set when the user changes or disables a channel limit after loading a measurement.
 export function setLimitsEdited(edited) {
@@ -3750,6 +3776,18 @@ function usePrintBlackSource(cropped) {
     if (!source || !black || source.cropped === cropped) return;
 
     const { curves, baselineEnd } = buildPrintBlackQuad(source, cropped ? black.input : 100);
+    const scale = getCurrentScale() / 100;
+    const previousEnds = loadedData._originalBaselineEnd || {};
+    // Limits carry over as a share of the quad's own. Baked per-channel curves belong to the cropped quad.
+    const limits = Object.keys(baselineEnd).map((channelName) => {
+        const end = getBaseEndFromInput(getChannelRow(channelName)?.querySelector('.end-input'));
+        const unedited = previousEnds[channelName] * scale;
+        return { channelName, share: unedited > 0 ? end / unedited : 1 };
+    });
+    if (!cropped) {
+        source.bakedCurves = Object.fromEntries(Object.entries(loadedData.curves)
+            .filter(([channelName]) => LinearizationState.getPerChannelData(channelName)?.bakedIntoBaseline));
+    }
     source.cropped = cropped;
     loadedData.originalCurves = cropCurvesToBlack(curves, 100);
     loadedData._originalBaselineEnd = { ...baselineEnd };
@@ -3761,6 +3799,23 @@ function usePrintBlackSource(cropped) {
     setScaleBaselines(baselineEnd);
     restoreOriginalCurvesForGlobalReplacement();
     reapplyCurrentGlobalScale({ skipHistory: true, reason: 'printBlackToggle' });
+    if (cropped) {
+        Object.assign(curves, source.bakedCurves);
+        Object.entries(source.bakedCurves || {}).forEach(([channelName, curve]) => {
+            ['curves', 'rebasedCurves', 'rebasedSources', 'plotBaseCurves', 'plotBaseCurvesBaseline'].forEach((key) => {
+                loadedData[key][channelName] = curve.slice();
+            });
+        });
+    }
+    const scaleBaselines = { ...baselineEnd };
+    limits.filter(({ share }) => Math.abs(share - 1) > 0.001).forEach(({ channelName, share }) => {
+        const row = getChannelRow(channelName);
+        const end = Math.round(baselineEnd[channelName] * share * scale);
+        setInkLimit(row, channelName, row.querySelector('.percent-input'), row.querySelector('.end-input'),
+            InputValidator.computePercentFromEnd(end), end);
+        scaleBaselines[channelName] = baselineEnd[channelName] * share;
+    });
+    setScaleBaselines(scaleBaselines);
     LinearizationState.setGlobalBaselineCurves(curves);
 }
 
@@ -3834,7 +3889,12 @@ function preserveQuadCurveForInkLimit(channelName, newEndValue) {
         return;
     }
 
-    const ratio = newEndValue <= 0 ? 0 : newEndValue / baselineEnd;
+    // Rendering gives no ink at a limit of 0. Keep the curve, so raising the limit again brings it back.
+    if (newEndValue <= 0) {
+        return;
+    }
+
+    const ratio = newEndValue / baselineEnd;
     if (typeof DEBUG_LOGS !== 'undefined' && DEBUG_LOGS) {
         console.log('[INK LIMIT preserve] scaling', {
             channelName,
@@ -4831,16 +4891,23 @@ function initializeFileHandlers() {
 
             if (channels.length) {
                 if (storedUncorrected) {
-                    if (applied) {
-                        if (correctedSnapshot) {
-                            // Keep loadedData.curves as baseline; make256 applies the correction once during rendering/export.
-                            usedSnapshot = true;
-                        }
-                    } else if (baselineSnapshot) {
-                        usedSnapshot = applyCurveSnapshot(baselineSnapshot, {
-                            skipScaleBaselineUpdate: true
+                    // The stored curves hold no correction, so switching it needs no change to them. Only Smart
+                    // channels hold it, and turning it off returns those to the quad at their current limit.
+                    if (!applied && baselineSnapshot) {
+                        const sources = getLoadedQuadData?.()?.sources || {};
+                        const smartBaselines = {};
+                        channels.filter((ch) => isSmartCurveSourceTag(sources[ch]) && baselineSnapshot[ch]).forEach((ch) => {
+                            const end = getBaseEndFromInput(getChannelRow(ch)?.querySelector('.end-input'));
+                            if (end <= 0) return;
+                            // Seeding points rounds the limit to the percent field's 0.1%; that is not an edit.
+                            const rounding = Math.abs(end - maxOfCurve(baselineSnapshot[ch])) <= SEED_LIMIT_ROUNDING;
+                            smartBaselines[ch] = rounding ? baselineSnapshot[ch] : rescaleCurveToEnd(baselineSnapshot[ch], end);
                         });
+                        applyCurveSnapshot(smartBaselines, { skipScaleBaselineUpdate: true });
+                        // Their points described the corrected curve. Cleared, they are seeded again when it is back on.
+                        clearSmartStateForMeasurement(Object.keys(smartBaselines));
                     }
+                    usedSnapshot = !applied || !!correctedSnapshot;
                 } else if (applied) {
                     if (correctedSnapshot) {
                         usedSnapshot = applyCurveSnapshot(correctedSnapshot, {
@@ -4908,7 +4975,11 @@ function initializeFileHandlers() {
 
         // Shared by the file loader and Print black, so both leave the app in the same state.
         const applyGlobalCorrectionEntry = (normalized, options) => {
+            const limitsEdited = !!getLoadedQuadData?.()?._limitsEdited;
             loadMeasurementOutsideEditMode(() => installGlobalCorrectionEntry(normalized, options));
+            if (limitsEdited) {
+                showStatus(LIMITS_RETURNED_MESSAGE);
+            }
         };
 
         const installGlobalCorrectionEntry = (normalized, { label, source = 'external' }) => {
@@ -6676,8 +6747,9 @@ function ensureContrastIntentDefault() {
     }
 }
 
-// Rebuild the correction for the active intent. Curves, limits, scale and baked per-channel corrections stay.
-function rebuildCorrectionForIntent() {
+// Rebuild the correction for the active intent, smoothing and density mode. Curves, limits, scale and baked
+// per-channel corrections stay: the stored curves are uncorrected, so there is nothing in them to recompute.
+function rebuildLiveCorrection() {
     const globalData = LinearizationState.getGlobalData?.();
     if (globalData && isLabLinearizationData(globalData)) {
         const applied = LinearizationState.globalApplied;
@@ -6713,6 +6785,46 @@ function rebuildCorrectionForIntent() {
             syncPerChannelAppState(channelName, updated);
         }
     });
+}
+
+// True while no curve holds the correction, so changing it only means rebuilding it.
+function correctionIsLive() {
+    const loadedData = getLoadedQuadData?.();
+    const sources = loadedData?.sources || {};
+    return !LinearizationState.isGlobalBaked?.()
+        && (!LinearizationState.getGlobalData?.() || loadedData?.correctionMethod === CORRECTION_METHODS.SIMPLE_SCALING)
+        && !(getCurrentPrinter()?.channels || []).some((channelName) => isSmartCurveSourceTag(sources[channelName]));
+}
+
+// Run a change that rewrites curves, then put every channel's limit back.
+function keepInkLimits(change) {
+    const limits = Array.from(elements.rows?.querySelectorAll('tr[data-channel]') || []).map((row) => ({
+        channelName: row.getAttribute('data-channel'),
+        percentInput: row.querySelector('.percent-input'),
+        endInput: row.querySelector('.end-input'),
+        row
+    })).filter(({ percentInput, endInput }) => percentInput && endInput).map((limit) => ({
+        ...limit,
+        percent: getBasePercentFromInput(limit.percentInput),
+        end: getBaseEndFromInput(limit.endInput)
+    }));
+    change();
+    limits.forEach(({ row, channelName, percentInput, endInput, percent, end }) => {
+        setInkLimit(row, channelName, percentInput, endInput, percent, end);
+    });
+}
+
+function setInkLimit(row, channelName, percentInput, endInput, percent, end) {
+    if (getBaseEndFromInput(endInput) === end) return;
+    percentInput.value = formatPercentDisplay(percent);
+    endInput.value = String(end);
+    setBasePercentOnInput(percentInput, percent);
+    setBaseEndOnInput(endInput, end);
+    const manager = getStateManager();
+    manager.set(`printer.channelValues.${channelName}.percentage`, percent, { skipHistory: true });
+    manager.set(`printer.channelValues.${channelName}.endValue`, end, { skipHistory: true });
+    manager.set(`printer.channelStates.${channelName}.enabled`, end > 0, { skipHistory: true });
+    row.refreshDisplayFn?.();
 }
 
 // Smart points hold the correction itself, so a new intent could only reach them by discarding edits.
@@ -6755,7 +6867,7 @@ function setContrastIntent(id, params = {}, source = 'preset') {
         globalScope.contrastIntent = intent;
     }
 
-    rebuildCorrectionForIntent();
+    rebuildLiveCorrection();
 
     if (typeof updateIntentDropdownState === 'function') {
         updateIntentDropdownState();
