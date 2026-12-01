@@ -5,7 +5,8 @@ import path from 'node:path';
 import {
   parseLabData,
   applyDefaultLabSmoothingToEntry,
-  rebuildLabSamplesFromOriginal
+  rebuildLabSamplesFromOriginal,
+  smoothPlateauEndCliff
 } from '../../src/js/data/lab-parser.js';
 import { parseCGATS17 } from '../../src/js/data/cgats-parser.js';
 import { buildInkInterpolatorFromMeasurements } from '../../src/js/data/lab-utils.js';
@@ -50,6 +51,13 @@ function worstPredictedError(entry, samples) {
     }
   });
   return worst;
+}
+
+// The L* the corrected print reads at one target input.
+function interpolateAt(entry, samples, input) {
+  const points = entry.originalData.slice().sort((a, b) => a.input - b.input);
+  const printed = samples[Math.round((input / 100) * (samples.length - 1))] * 100;
+  return interpolate(points.map((p) => p.input), points.map((p) => p.lab), printed);
 }
 
 const GRAVURE = 'testdata/gravure-40patch-v1-lab.txt';
@@ -110,6 +118,46 @@ describe('predicted print from a measurement correction', () => {
     // Midpoint target normalized across [10%, 90%] should land near 50% (L*=52 sits between 50%@62 and 70%@35).
     expect(curvedEntry.samples[128]).toBeGreaterThan(0.5);
     expect(curvedEntry.samples[128]).toBeLessThan(0.7);
+  });
+
+  // A target that stops at 95% has to guess the rest. A response that has already flattened must not be
+  // stretched as if it were still rising: tones would print up to 4 L* off.
+  it.each([
+    ['Dmax from 80%', (t) => Math.min(1, t / 0.8), 0, 95],
+    ['ink that turns lighter past 85%', (t) => (t < 0.85 ? t / 0.85 : 1 - 0.3 * (t - 0.85)), 0, 95],
+    ['paper white to 15%', (t) => Math.max(0, (t - 0.15) / 0.85), 5, 100],
+    ['both', (t) => Math.max(0, Math.min(1, (t - 0.15) / 0.65)), 5, 95]
+  ])('a partial target lands on the linear ramp: %s', (_, response, from, to) => {
+    const rows = Array.from({ length: 21 }, (_unused, i) => [i * 5, 95 - 77 * response(i / 20)]);
+    const text = (list) => ['GRAY\tLAB_L', ...list.map((row) => row.join('\t'))].join('\n');
+    const full = parseLabData(text(rows), 'full.txt', LSTAR);
+    const partial = parseLabData(text(rows.filter(([x]) => x >= from && x <= to)), 'partial.txt', LSTAR);
+    const gap = (entry) => full.originalData
+      .map(({ input }) => Math.abs(interpolateAt(full, entry.samples, input) - (95 - 0.77 * input)));
+    gap(partial).forEach((error, i) => expect(error).toBeLessThan(gap(full)[i] + 1));
+    const drawn = partial.measurementCorrections.map((point) => point.measuredSourceNormalized);
+    expect(drawn[0]).toBeCloseTo(0, 1);
+    expect(drawn[drawn.length - 1]).toBeCloseTo(1, 1);
+  });
+
+  it.each([
+    ['one step', [0.830, 0.833, 0.836, 0.840, 1]],
+    ['rising into it', [0.740, 0.750, 0.760, 0.785, 0.830, 1]],
+    ['over two steps', [0.491, 0.493, 0.496, 0.608, 1]]
+  ])('spreads an end cliff: %s', (_, tail) => {
+    const start = tail[0] - 0.003;
+    const lead = Array.from({ length: 256 - tail.length }, (_unused, i) => start * (i / (255 - tail.length)));
+    const samples = [...lead, ...tail];
+    const steps = (list) => list.slice(1).map((value, i) => value - list[i]);
+    const smoothed = smoothPlateauEndCliff(samples);
+    expect(Math.max(...steps(smoothed))).toBeLessThan(0.65 * Math.max(...steps(samples)));
+    expect(Math.min(...steps(smoothed))).toBeGreaterThanOrEqual(0);
+    expect(smoothed[255]).toBe(1);
+  });
+
+  it('leaves a curve that steepens steadily to the end alone', () => {
+    const samples = Array.from({ length: 256 }, (_, i) => 1 - (1 - i / 255) ** (1 / 2.2));
+    expect(smoothPlateauEndCliff(samples)).toBe(samples);
   });
 
   it('avoids a sharp end cliff on early-Dmax plateaus while staying monotonic', () => {

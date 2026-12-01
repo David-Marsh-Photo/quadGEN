@@ -304,9 +304,12 @@ export function smoothPlateauEndCliff(samples) {
     return samples;
   }
   const last = samples.length - 1;
-  const lastJump = samples[last] - samples[last - 1];
-  const prevStep = samples[last - 1] - samples[last - 2];
-  if (!(lastJump > 0.05 && lastJump > prevStep * 4)) {
+  const step = (i) => samples[last - i] - samples[last - i - 1];
+  // The cliff can be the last step or be shared by the last three.
+  const lastStepCliff = step(0) > 0.05 && step(0) > step(1) * 4;
+  const sharedCliff = Math.max(step(0), step(1), step(2)) > 0.05
+    && (step(0) + step(1) + step(2)) / 3 > step(3) * 4;
+  if (!lastStepCliff && !sharedCliff) {
     return samples;
   }
   const out = samples.slice();
@@ -341,12 +344,13 @@ export function buildMeasurementCorrections(originalDataPoints, options = {}) {
     ? options.targetFn
     : (t) => clamp01(getTargetRelAt(t));
 
-  const positions = sorted.map((point) => clamp01(point.input / 100));
-  const minPos = positions[0] ?? 0;
-  const maxPos = positions[positions.length - 1] ?? 1;
-  const posSpan = maxPos - minPos;
-  const isPartialRange = posSpan > 1e-6 && (minPos > 1e-6 || maxPos < 1 - 1e-6);
-  const mapToDomain = (v) => (isPartialRange ? clamp01(minPos + clamp01(v) * posSpan) : clamp01(v));
+  const helper = options.helper || buildInkInterpolatorFromMeasurements(sorted, {
+    normalizationMode,
+    skipDefaultSmoothing: true,
+    widenFactor: 1
+  });
+
+  const mapToDomain = helper?.toDomain || clamp01;
 
   const measuredSourceNormalizedList = (() => {
     if (normalizationMode === LAB_NORMALIZATION_MODES.LSTAR) {
@@ -361,12 +365,6 @@ export function buildMeasurementCorrections(originalDataPoints, options = {}) {
     const span = Math.max(1e-6, maxDensity - minDensity);
     return densityValues.map((value) => mapToDomain((value - minDensity) / span));
   })();
-
-  const helper = options.helper || buildInkInterpolatorFromMeasurements(sorted, {
-    normalizationMode,
-    skipDefaultSmoothing: true,
-    widenFactor: 1
-  });
 
   const tolerancePercent = 1;
   const arrowClampPercent = 8;

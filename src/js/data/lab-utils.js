@@ -7,6 +7,10 @@ import {
 } from '../core/lab-settings.js';
 
 const clamp01 = (value) => Math.max(0, Math.min(1, value));
+// Span of readings that sets a partial target's end slope, and the share of the average slope below which
+// its extension fades out.
+const END_SLOPE_WINDOW = 0.1;
+const END_SLOPE_FADE = 0.5;
 const IDENTITY_ALIGNMENT_THRESHOLD = 0.015;
 const MONOTONIC_EPSILON = 1 / 4096;
 // The fitted response may sit this many standard deviations of reading noise
@@ -211,7 +215,23 @@ export function buildInkInterpolatorFromMeasurements(points, options = {}) {
   const maxPos = positions[positions.length - 1] ?? 1;
   const posSpan = maxPos - minPos;
   const isPartialRange = posSpan > 1e-6 && (minPos > 1e-6 || maxPos < 1 - 1e-6);
-  const mapToDomain = (v) => (isPartialRange ? clamp01(minPos + clamp01(v) * posSpan) : clamp01(v));
+
+  const readingNoise = estimateReadingNoise(groups);
+  const fittedLab = fitNonIncreasing(labs, groups.map((group) => group.count));
+
+  // A partial target leaves the ends to be guessed. They carry on in a straight line at the average slope, less
+  // so the flatter the last readings are: a response that has levelled off is already at paper white or Dmax.
+  const endExtension = (end, step, distance) => {
+    let i = end + step;
+    while (positions[i + step] !== undefined && Math.abs(positions[i] - positions[end]) < END_SLOPE_WINDOW - 1e-9) {
+      i += step;
+    }
+    const slope = (toInk(fittedLab[end]) - toInk(fittedLab[i])) / (positions[end] - positions[i]);
+    return clamp01((slope * posSpan) / END_SLOPE_FADE) * (distance / posSpan);
+  };
+  const below = isPartialRange ? endExtension(0, 1, minPos) : 0;
+  const above = isPartialRange ? endExtension(positions.length - 1, -1, 1 - maxPos) : 0;
+  const mapToDomain = (v) => clamp01((below + clamp01(v)) / (1 + below + above));
   const measuredInkDomain = measuredInk.map(mapToDomain);
 
   const identityDeviation = measuredInkDomain.reduce((max, value, index) => {
@@ -223,9 +243,6 @@ export function buildInkInterpolatorFromMeasurements(points, options = {}) {
   const smoothingBypass = skipDefaultSmoothing || treatAsIdentity || groups.length < 3;
   const baseWidenFactor = configuredWidenFactor
     || (smoothingBypass ? 1 : getLabWidenFactor());
-
-  const readingNoise = estimateReadingNoise(groups);
-  const fittedLab = fitNonIncreasing(labs, groups.map((group) => group.count));
 
   // Smoothing is bounded by measurement noise instead of an averaging window:
   // the response is the straightest curve within ±1.5σ of every (averaged)
@@ -284,6 +301,7 @@ export function buildInkInterpolatorFromMeasurements(points, options = {}) {
       return toEvaluator(createSpline(widenFactor));
     },
     positions: positions.slice(),
+    toDomain: mapToDomain,
     // Allowed distance from each single reading at widen ×1, in L*.
     noiseBand: NOISE_BAND_SIGMAS * readingNoise
   };

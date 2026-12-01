@@ -31,6 +31,8 @@ This changelog follows a concise, user-facing format. Engineering details live i
 - In Edit Mode, changing LAB smoothing or density mode gives the same curve as with Edit Mode off, and changing it back returns the curve. Channels with edited points keep them, and a message names them.
 - A `.quad` that cannot be loaded says why, and the same file can be chosen again once it is fixed.
 - The ink-limit warning names channels that stay at their limit ("K stays at its ink limit from 49.8% input"). It claimed "≥99% ink", and appeared for bell channels that only touch their limit.
+- Partial-range targets whose response has already levelled off at Dmax or paper white are no longer extended as if it were still rising, which put tones up to 4 L* off (too dark for Dmax, too light for paper white). Targets that run from 0 to 100% are unchanged.
+- The easing of a sharp end cliff also covers cliffs that rise over the last two or three steps.
 
 ### Removed
 - _Nothing yet._
