@@ -16,7 +16,7 @@ import { getLegacyLinearizationBridge } from '../legacy/linearization-bridge.js'
 import { getLabNormalizationMode, setLabNormalizationMode, isDensityNormalizationEnabled, LAB_NORMALIZATION_MODES } from '../core/lab-settings.js';
 import { parseManualLstarData as coreParseManualLstarData } from '../parsers/file-parsers.js';
 import { maybeAutoRaiseInkLimits } from '../core/auto-raise-on-import.js';
-import { getHistoryManager, syncGlobalHistoryState } from '../core/history-manager.js';
+import { getHistoryManager } from '../core/history-manager.js';
 import { reapplyCurrentGlobalScale } from '../core/scaling-utils.js';
 import { LIMITS_RETURNED_MESSAGE, clearSmartStateForMeasurement, dropPrintBlackSource, restoreOriginalCurvesForGlobalReplacement, setLimitsEdited } from './event-handlers.js';
 import { loadMeasurementOutsideEditMode } from './edit-mode.js';
@@ -500,34 +500,13 @@ function applyManualLinearization(validation) {
   const correctionData = parseManualLstarData(validation, { normalizationMode });
   correctionData.filename = `Manual-L-${validation.values.length}pts`;
   const normalized = normalizeLinearizationEntry(correctionData, DataSpace.SPACE.PRINTER);
-  const history = getHistoryManager();
-  let transactionId = null;
-
-  try {
-    syncGlobalHistoryState();
-    transactionId = history.beginTransaction('Apply manual L* correction');
-    history.captureState('Before: Apply manual L* correction');
-
+  getHistoryManager().recordSnapshotChange('Apply manual L* correction', () => {
     const limitsEdited = !!getLoadedQuadData?.()?._limitsEdited;
     loadMeasurementOutsideEditMode(() => applyManualLinearizationState(validation, normalizationMode, correctionData, normalized));
-
     if (limitsEdited) {
       showStatus(LIMITS_RETURNED_MESSAGE);
     }
-    syncGlobalHistoryState();
-    history.captureState('After: Apply manual L* correction');
-    history.commit(transactionId);
-    transactionId = null;
-  } catch (error) {
-    if (transactionId && history.activeTransaction?.id === transactionId) {
-      try {
-        history.rollback(transactionId);
-      } catch (rollbackError) {
-        console.warn('[Manual L*] Failed to roll back history transaction:', rollbackError);
-      }
-    }
-    throw error;
-  }
+  });
 }
 
 function handleGenerateClick() {

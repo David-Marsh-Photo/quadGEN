@@ -5,9 +5,9 @@ import { getStateManager } from './state-manager.js';
 import { elements, getLoadedQuadData, setLoadedQuadData, ensureLoadedQuadData, updateAppState, getAppState, setEditModeFlag } from './state.js';
 import { getScalingSnapshot, restoreScalingState, updateScaleBaselineForChannel } from './scaling-utils.js';
 import { LinearizationState } from '../data/linearization-utils.js';
-import { setSmartKeyPoints, ControlPoints } from '../curves/smart-curves.js';
+import { setSmartKeyPoints, ControlPoints, formatPercentDisplay } from '../curves/smart-curves.js';
 import { InputValidator } from './validation.js';
-import { isEditModeEnabled } from '../ui/edit-mode.js';
+import { isEditModeEnabled, refreshEditModeControls } from '../ui/edit-mode.js';
 import { triggerInkChartUpdate, triggerPreviewUpdate, triggerProcessingDetail, triggerRevertButtonsUpdate } from '../ui/ui-hooks.js';
 import { setChannelLock } from './channel-locks.js';
 
@@ -334,7 +334,57 @@ export class HistoryManager {
         if (this.isRestoring) {
             return;
         }
+        this._pushHistoryEntry(this.buildSnapshotEntry(actionDescription));
+    }
 
+    /**
+     * Run a user action as one undo step. The step restores everything from a snapshot on each side of the
+     * change, so whatever the change recorded on the way is dropped. A change that fails is rolled back, and
+     * one that alters nothing adds no step. Inside another step it simply runs.
+     */
+    recordSnapshotChange(description, change) {
+        if (this.isRestoring || this.activeTransaction) {
+            return change();
+        }
+        syncGlobalHistoryState();
+        const transactionId = this.beginTransaction(description);
+        const before = this.buildSnapshotEntry(`Before: ${description}`);
+        try {
+            const result = change();
+            this.commitAsSnapshots(transactionId, before);
+            return result;
+        } catch (error) {
+            if (this.activeTransaction?.id === transactionId) {
+                this.rollback(transactionId);
+            }
+            throw error;
+        }
+    }
+
+    /** Close a transaction as one step from `before` to the state now. */
+    commitAsSnapshots(transactionId, before) {
+        if (this.activeTransaction?.id !== transactionId) {
+            throw new Error('Mismatched history transaction id');
+        }
+        syncGlobalHistoryState();
+        const { description } = this.activeTransaction;
+        const after = this.buildSnapshotEntry(`After: ${description}`);
+        this._clearActiveTransaction();
+        // Redrawing stamps the time a shape was classified; that alone is not a change.
+        const content = ({ state }) => JSON.stringify(
+            [state.stateSnapshot, state.scaling, state.contrastIntent],
+            (key, value) => (/timestamp$|Ts$/i.test(key) ? undefined : value)
+        );
+        if (content(before) === content(after)) {
+            return;
+        }
+        this._pushHistoryEntry({
+            kind: 'transaction',
+            action: { timestamp: Date.now(), type: 'transaction', description, entries: [before, after] }
+        }, { force: true });
+    }
+
+    buildSnapshotEntry(actionDescription) {
         const currentState = this.cloneEntry(this.stateManager.state);
 
         if (typeof DEBUG_LOGS !== 'undefined' && DEBUG_LOGS) {
@@ -355,10 +405,13 @@ export class HistoryManager {
             timestamp: Date.now(),
             action: actionDescription,
             stateSnapshot: currentState,
-            scaling: getScalingSnapshot()
+            scaling: getScalingSnapshot(),
+            contrastIntent: this.cloneEntry(getAppState()?.contrastIntent ?? null),
+            baselineCurves: this.cloneEntry(LinearizationState.globalBaselineCurves ?? null),
+            correctedCurves: this.cloneEntry(LinearizationState.globalCorrectedCurvesBase ?? null)
         };
 
-        this._pushHistoryEntry({ kind: 'snapshot', state, action: actionDescription });
+        return { kind: 'snapshot', state, action: actionDescription };
     }
 
     /**
@@ -858,6 +911,7 @@ export class HistoryManager {
             }
 
             this.restoreScaling(normalized.scaling);
+            this.restoreCorrectionState(normalized);
         } else {
             this.restoreLegacySnapshot(normalized);
         }
@@ -933,6 +987,22 @@ export class HistoryManager {
         return snapshot;
     }
 
+    restoreCorrectionState({ contrastIntent, baselineCurves, correctedCurves }) {
+        if (contrastIntent) {
+            updateAppState({ contrastIntent });
+            globalScope.contrastIntent = contrastIntent;
+            if (elements.contrastIntentSelect) {
+                elements.contrastIntentSelect.value = contrastIntent.id;
+            }
+        }
+        if (baselineCurves) {
+            LinearizationState.setGlobalBaselineCurves(baselineCurves);
+        }
+        if (correctedCurves) {
+            LinearizationState.setGlobalCorrectedCurves(correctedCurves);
+        }
+    }
+
     restoreScaling(scaling) {
         if (scaling && typeof scaling.percent === 'number') {
             restoreScalingState(scaling);
@@ -995,7 +1065,7 @@ export class HistoryManager {
 
                 const percentInput = row.querySelector('.percent-input');
                 if (percentInput) {
-                    percentInput.value = String(percentValue);
+                    percentInput.value = formatPercentDisplay(percentValue);
                     percentInput.setAttribute('data-base-percent', String(percentValue));
                     InputValidator.clearValidationStyling(percentInput);
                 }
@@ -1075,6 +1145,7 @@ export class HistoryManager {
         if (typeof snapshot.app?.editMode === 'boolean') {
             try {
                 setEditModeFlag(!!snapshot.app.editMode);
+                refreshEditModeControls();
             } catch (err) {
                 console.warn('restoreDomFromSnapshot edit mode flag sync failed:', err);
             }
@@ -1668,8 +1739,20 @@ export function lockBakedPerChannelToggle(toggle) {
     toggle.title = 'Per-channel correction baked into baseline. Undo or revert to modify.';
 }
 
-/** Copy the live global and per-channel correction state into the state manager so a snapshot captures it. */
+/** Copy the live limits and corrections into the state manager so a snapshot captures them. */
 export function syncGlobalHistoryState() {
+    const limits = {};
+    elements.rows?.querySelectorAll?.('tr[data-channel]').forEach((row) => {
+        const channelName = row.getAttribute('data-channel');
+        const percentInput = row.querySelector('.percent-input');
+        const endInput = row.querySelector('.end-input');
+        if (!percentInput || !endInput) return;
+        const end = InputValidator.clampEnd(endInput.getAttribute('data-base-end') ?? endInput.value);
+        limits[`printer.channelValues.${channelName}.percentage`] =
+            InputValidator.clampPercent(percentInput.getAttribute('data-base-percent') ?? percentInput.value);
+        limits[`printer.channelValues.${channelName}.endValue`] = end;
+        limits[`printer.channelStates.${channelName}.enabled`] = end > 0;
+    });
     const data = LinearizationState.getGlobalData?.() || null;
     const applied = !!(data && LinearizationState.globalApplied);
     const displayFilename = elements.globalLinearizationFilename?.textContent?.trim()
@@ -1680,12 +1763,14 @@ export function syncGlobalHistoryState() {
     const appPerFilenames = getAppState()?.perChannelFilenames || {};
     const perFilenames = { ...appPerFilenames };
     Object.entries(perData).forEach(([channelName, entry]) => {
-        if (!perFilenames[channelName] && entry?.filename) {
+        if (entry?.filename) {
             perFilenames[channelName] = entry.filename;
         }
     });
 
     getStateManager().batch({
+        ...limits,
+        'app.editMode': isEditModeEnabled(),
         'linearization.global.data': data,
         'linearization.global.applied': applied,
         'linearization.global.enabled': applied,

@@ -26,7 +26,7 @@ import { updateSessionStatus } from './graph-status.js';
 import { registerDebugNamespace, getDebugRegistry } from '../utils/debug-registry.js';
 import { showStatus } from './status-service.js';
 import { getLegacyHelper, invokeLegacyHelper } from '../legacy/legacy-helpers.js';
-import { getHistoryManager } from '../core/history-manager.js';
+import { getHistoryManager, syncGlobalHistoryState } from '../core/history-manager.js';
 import { isChannelLocked, getChannelLockEditMessage } from '../core/channel-locks.js';
 import { make256 as make256Direct } from '../core/processing-pipeline.js';
 
@@ -725,7 +725,9 @@ export function beginSmartPointDrag(channelName, ordinal) {
     const history = getHistoryManager?.();
     if (history && typeof history.beginTransaction === 'function') {
         try {
+            syncGlobalHistoryState();
             SmartPointDragContext.transactionId = history.beginTransaction(SmartPointDragContext.historyDescription);
+            SmartPointDragContext.before = history.buildSnapshotEntry(`Before: ${SmartPointDragContext.historyDescription}`);
         } catch (err) {
             console.warn('[EDIT MODE] Failed to start history transaction for drag:', err);
             SmartPointDragContext.transactionId = null;
@@ -837,6 +839,7 @@ export function endSmartPointDrag(options = {}) {
         SmartPointDragContext.originalCurve = null;
         SmartPointDragContext.originalSource = null;
         SmartPointDragContext.transactionId = null;
+        SmartPointDragContext.before = null;
         SmartPointDragContext.historyDescription = null;
         SmartPointDragContext.originalInkLimits = null;
     };
@@ -904,9 +907,9 @@ history.recordChannelAction(channelName, 'curve', originalCurve, newCurve, extra
         }
     }
 
-    if (transactionId && history && typeof history.commit === 'function') {
+    if (transactionId && history) {
         try {
-            history.commit(transactionId);
+            history.commitAsSnapshots(transactionId, SmartPointDragContext.before);
         } catch (err) {
             console.warn('[EDIT MODE] Failed to commit drag transaction:', err);
         }
@@ -1280,7 +1283,7 @@ function applyNudgeToSelectedPoint(deltaInput, deltaOutput, event) {
         ? globalScope.quadGenActions.adjustSmartKeyPointByIndex.bind(globalScope.quadGenActions)
         : adjustSmartKeyPointByIndex;
 
-    const result = adjustFn(channelName, rawOrdinal, params);
+    const result = getHistoryManager().recordSnapshotChange(`Nudge ${channelName} point`, () => adjustFn(channelName, rawOrdinal, params));
     if (isBrowser) {
         globalScope.__EDIT_LAST_NUDGE_RESULT = {
             ...result,
@@ -1528,6 +1531,12 @@ function sampleLinearizedCurve(channelName, endValue, applyLinearization = true)
     }
     editModeDebugLog(`make256 helper unavailable for ${channelName}`);
     return null;
+}
+
+/** Match the Edit Mode controls to the flag after Undo or Redo changed it. */
+export function refreshEditModeControls() {
+    updateEditModeButtonVisuals(isEditModeEnabled());
+    refreshEditState();
 }
 
 /**
@@ -2776,7 +2785,7 @@ function populateChannelSelect() {
 
     const changed = EDIT_STATE.selectedChannel !== desired;
     const nextOrdinal = changed ? 1 : prevOrdinal;
-    setEditSelectionState(desired, nextOrdinal, { skipHistory: !changed });
+    setEditSelectionState(desired, nextOrdinal, { skipHistory: true });
 
     // Only Edit Mode may turn a channel into a Smart curve; this list also refreshes on ink-limit edits.
     if (desired && isEditModeEnabled()) {
@@ -3196,10 +3205,10 @@ function handleXYInput() {
     }
 
     try {
-        const result = adjustSmartKeyPointByIndex(channelName, rawOrdinal, {
+        const result = getHistoryManager().recordSnapshotChange(`Set ${channelName} point`, () => adjustSmartKeyPointByIndex(channelName, rawOrdinal, {
             inputPercent: x,
             outputPercent: absoluteY
-        });
+        }));
 
         if (result.success) {
             showStatus(`Updated key point ${sortedOrdinal} to ${x.toFixed(1)}, ${absoluteY.toFixed(1)}`);

@@ -13,6 +13,8 @@ This changelog follows a concise, user-facing format. Engineering details live i
 - Contrast Intent is not changed while Smart points hold the correction, and a note under the menu says so. Set it before loading the measurement.
 
 ### Fixed
+- **Undo and Redo** take one click per action and restore every curve and limit exactly: ink limits, channel switches, Global Scale, loading or toggling a correction, Contrast Intent, Apply Intent, Edit Mode, nudges, X,Y edits, drags past the limit, bell shift and width, and Revert. Several had not been recorded, so Undo silently undid the previous action instead.
+- **Revert to Measurement** returns the loaded correction at the current limits. It stopped partway with an error and left channels uncorrected.
 - Ink limits, Global Scale, switched-off channels and per-channel corrections survive turning the correction off and on, LAB smoothing, density mode and plot smoothing, with or without Print black. A channel switched off could come back on at its full limit.
 - Setting an ink limit to 0 and back keeps the channel's curve.
 - Loading a correction still returns ink limits to the loaded `.quad`, and now says so.

@@ -1,9 +1,5 @@
 import { scaleChannelEndsByPercent } from './scaling-utils.js';
-import {
-  beginHistoryTransaction,
-  commitHistoryTransaction,
-  rollbackHistoryTransaction
-} from './history-manager.js';
+import { getHistoryManager } from './history-manager.js';
 import { showStatus } from '../ui/status-service.js';
 import { setChartStatusMessage } from '../ui/chart-manager.js';
 import {
@@ -38,31 +34,20 @@ async function scale(percent, options = {}) {
     throw new Error(`Invalid scale percent "${percent}"`);
   }
 
-  let transactionId;
-
   try {
-    transactionId = beginHistoryTransaction(
-      `Scale channels to ${formatScalePercent(numericPercent)}%`
-    );
-
-    const result = scaleChannelEndsByPercent(numericPercent, options);
-    if (!result || result.success === false) {
-      throw new Error(result?.message || 'Failed to scale channels');
-    }
-
-    commitHistoryTransaction(transactionId);
-    transactionId = null;
+    const run = () => {
+      const outcome = scaleChannelEndsByPercent(numericPercent, options);
+      if (!outcome || outcome.success === false) {
+        throw new Error(outcome?.message || 'Failed to scale channels');
+      }
+      return outcome;
+    };
+    const result = options.skipHistory
+      ? run()
+      : getHistoryManager().recordSnapshotChange(`Scale channels to ${formatScalePercent(numericPercent)}%`, run);
     refreshAfterScale(result);
     return result;
   } catch (error) {
-    if (transactionId) {
-      try {
-        rollbackHistoryTransaction(transactionId);
-      } catch (rollbackError) {
-        console.warn('Global scale rollback failed:', rollbackError);
-      }
-    }
-
     const message = error instanceof Error ? error.message : String(error);
     showStatus(message);
     throw error;

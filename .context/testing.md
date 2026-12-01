@@ -58,7 +58,7 @@ Run focused tests while iterating. After a fix, run the complete Vitest suite an
 - Correction workflow: `tests/e2e/triforce-correction-audit.spec.ts`, using `tests/e2e/utils/lab-flow.ts`.
 - Correction import rejection: `tests/e2e/correction-import-atomicity.spec.ts`.
 - Composite solver: `tests/lab/composite-density-ladder.test.js` and `tests/lab/composite-negative-ease.test.js`.
-- History and undo/redo: the seven retained Playwright contracts under `tests/history/`, run with `npm run test:history`.
+- History and undo/redo: the Playwright contracts under `tests/history/` (each operator action is one exact step: `one_step_undo.spec.ts`), run with `npm run test:history`.
 - Smooth photography curves must retain PCHIP and monotonicity guarantees.
 
 ## Organization

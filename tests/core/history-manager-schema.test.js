@@ -60,7 +60,8 @@ vi.mock('../../src/js/core/validation.js', () => ({
 }));
 
 vi.mock('../../src/js/ui/edit-mode.js', () => ({
-  isEditModeEnabled: () => false
+  isEditModeEnabled: () => false,
+  refreshEditModeControls: () => {}
 }));
 
 vi.mock('../../src/js/core/scaling-utils.js', () => ({

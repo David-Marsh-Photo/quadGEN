@@ -5,7 +5,7 @@ import { ensureLoadedQuadData, getChannelShapeMeta, getEditModeFlag } from './st
 import { shiftBellCurve, clampInputPercent } from './bell-shift.js';
 import { ensureBellShiftContainer, markBellShiftRequest } from './bell-shift-state.js';
 import { triggerInkChartUpdate, triggerProcessingDetail, triggerPreviewUpdate } from '../ui/ui-hooks.js';
-import { captureState } from './history-manager.js';
+import { getHistoryManager } from './history-manager.js';
 import { showStatus } from '../ui/status-service.js';
 import { isChannelLocked, getChannelLockEditMessage } from './channel-locks.js';
 import { simplifySmartKeyPointsFromCurve, ControlPoints, ControlPolicy, regenerateSmartCurveSamples } from '../curves/smart-curves.js';
@@ -91,6 +91,10 @@ function formatStatus(channelName, value) {
 }
 
 export function applyBellShiftTarget(channelName, targetInputPercent, options = {}) {
+    return getHistoryManager().recordSnapshotChange(`Bell apex shift • ${channelName}`, () => applyBellShiftTargetInStep(channelName, targetInputPercent, options));
+}
+
+function applyBellShiftTargetInStep(channelName, targetInputPercent, options = {}) {
     if (!channelName) return { success: false, reason: 'invalid_channel' };
     const data = ensureLoadedQuadData(() => ({
         curves: {},
@@ -151,7 +155,6 @@ export function applyBellShiftTarget(channelName, targetInputPercent, options = 
         }
     }
 
-    captureState(`Bell apex shift • ${channelName}`);
     triggerInkChartUpdate();
     triggerPreviewUpdate();
     triggerProcessingDetail(channelName);

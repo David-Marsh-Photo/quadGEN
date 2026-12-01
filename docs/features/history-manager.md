@@ -27,6 +27,11 @@
 
 ## Expected Behavior
 
+0. **One action, one step**
+   - Every operator action that changes curves, limits, corrections, intent, Global Scale or Edit Mode runs through `recordSnapshotChange(description, change)`: one step with a snapshot on each side. Entries recorded inside it are dropped, a failure is rolled back, a change that alters nothing adds no step, and nested calls join the outer step. Drags, which span several events, use `commitAsSnapshots()`.
+   - Snapshots hold the StateManager state, the loaded quad, scaling, Contrast Intent, and the baseline and corrected curves. `syncGlobalHistoryState()` first copies the live limits and corrections into the StateManager.
+   - LAB smoothing, density mode, plot smoothing and Correction Gain are settings, not steps.
+
 1. **Recording**
    - A new top-level action clears the redo stack.
    - Silent synchronization uses `skipHistory` so state bridges do not create extra operator actions.
@@ -45,7 +50,7 @@
    - Undo restores the replaced correction; Redo restores the exact Manual correction and runtime smoothing behavior.
 
 4. **Batches and rebased corrections**
-   - Batch entries group channel actions such as Global Scale updates.
+   - Batch entries group channel actions recorded outside a step.
    - Global correction snapshots retain rebased curve samples and baseline Ends so restoration precedes downstream chart and preview refreshes.
 
 5. **Lifetime**
@@ -62,7 +67,7 @@
 
 ## Testing
 
-- `npm run test:history` runs the seven retained browser history contracts with zero skips.
+- `npm run test:history` runs the browser history contracts with zero skips. `tests/history/one_step_undo.spec.ts` proves each operator action is one exact Undo and Redo step.
 - `tests/e2e/auto-raise-on-import.spec.ts` proves an auto-raised, already-enabled channel records exactly one percentage/End pair and does not create an unrelated enabled action.
 - `tests/e2e/manual-lstar-apply.spec.ts` proves the Manual L* transaction across replacement, baked state, full payloads, smoothing, chart, preview, export, Undo, and Redo.
 - `tests/core/history-manager-transactions.test.js` and `tests/core/history-manager-schema.test.js` cover transaction and snapshot mechanics.

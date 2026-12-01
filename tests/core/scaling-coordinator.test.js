@@ -1,9 +1,8 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
 const scaleCore = vi.fn();
-const beginTransaction = vi.fn();
-const commitTransaction = vi.fn();
-const rollbackTransaction = vi.fn();
+// Runs the change, and lets a failure through, as the history manager does.
+const recordSnapshotChange = vi.fn((description, change) => change());
 const showStatus = vi.fn();
 const setChartStatusMessage = vi.fn();
 const triggerInkChartUpdate = vi.fn();
@@ -15,9 +14,7 @@ vi.mock('../../src/js/core/scaling-utils.js', () => ({
 }));
 
 vi.mock('../../src/js/core/history-manager.js', () => ({
-  beginHistoryTransaction: beginTransaction,
-  commitHistoryTransaction: commitTransaction,
-  rollbackHistoryTransaction: rollbackTransaction
+  getHistoryManager: () => ({ recordSnapshotChange })
 }));
 
 vi.mock('../../src/js/ui/status-service.js', () => ({ showStatus }));
@@ -36,7 +33,6 @@ const { default: scalingCoordinator } = await import('../../src/js/core/scaling-
 describe('global scaling orchestration', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    beginTransaction.mockReturnValue('tx-1');
     scaleCore.mockReturnValue({
       success: true,
       message: 'Scaled',
@@ -44,14 +40,12 @@ describe('global scaling orchestration', () => {
     });
   });
 
-  it('commits one scale operation and refreshes the UI', async () => {
-    const options = { skipHistory: true };
-    const result = await scalingCoordinator.scale(80, options);
+  it('makes one undo step and refreshes the UI', async () => {
+    const result = await scalingCoordinator.scale(80);
 
-    expect(beginTransaction).toHaveBeenCalledWith('Scale channels to 80%');
-    expect(scaleCore).toHaveBeenCalledWith(80, options);
-    expect(commitTransaction).toHaveBeenCalledWith('tx-1');
-    expect(rollbackTransaction).not.toHaveBeenCalled();
+    expect(recordSnapshotChange).toHaveBeenCalledOnce();
+    expect(recordSnapshotChange.mock.calls[0][0]).toBe('Scale channels to 80%');
+    expect(scaleCore).toHaveBeenCalledWith(80, {});
     expect(showStatus).toHaveBeenCalledWith('Scaled');
     expect(setChartStatusMessage).toHaveBeenCalledWith('Preview updated', 2000);
     expect(triggerInkChartUpdate).toHaveBeenCalledOnce();
@@ -60,20 +54,26 @@ describe('global scaling orchestration', () => {
     expect(result.details.scalePercent).toBe(80);
   });
 
-  it('rolls back and rejects a failed scale operation', async () => {
+  it('makes no step of its own inside a larger action', async () => {
+    await scalingCoordinator.scale(80, { skipHistory: true });
+
+    expect(recordSnapshotChange).not.toHaveBeenCalled();
+    expect(scaleCore).toHaveBeenCalledWith(80, { skipHistory: true });
+  });
+
+  it('fails inside the step, so it is rolled back, and rejects', async () => {
     scaleCore.mockReturnValue({ success: false, message: 'Unable to scale' });
 
     await expect(scalingCoordinator.scale(110)).rejects.toThrow('Unable to scale');
 
-    expect(rollbackTransaction).toHaveBeenCalledWith('tx-1');
-    expect(commitTransaction).not.toHaveBeenCalled();
+    expect(recordSnapshotChange.mock.results[0].type).toBe('throw');
     expect(showStatus).toHaveBeenCalledWith('Unable to scale');
   });
 
-  it('rejects invalid input before opening a transaction', async () => {
+  it('rejects invalid input before opening a step', async () => {
     await expect(scalingCoordinator.scale('not-a-number')).rejects.toThrow('Invalid scale percent');
 
-    expect(beginTransaction).not.toHaveBeenCalled();
+    expect(recordSnapshotChange).not.toHaveBeenCalled();
     expect(scaleCore).not.toHaveBeenCalled();
   });
 });

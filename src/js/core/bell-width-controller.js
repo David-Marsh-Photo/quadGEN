@@ -5,7 +5,7 @@ import { ensureLoadedQuadData, getChannelShapeMeta, getEditModeFlag } from './st
 import { scaleBellCurve, normalizeWidthFactor } from './bell-width-scale.js';
 import { setBellWidthScale, getBellWidthBaselineCurve, setBellWidthBaselineCurve } from './bell-shift-state.js';
 import { triggerInkChartUpdate, triggerPreviewUpdate, triggerProcessingDetail } from '../ui/ui-hooks.js';
-import { captureState } from './history-manager.js';
+import { getHistoryManager } from './history-manager.js';
 import { showStatus } from '../ui/status-service.js';
 import { isChannelLocked, getChannelLockEditMessage } from './channel-locks.js';
 import { simplifySmartKeyPointsFromCurve, ControlPoints, ControlPolicy, regenerateSmartCurveSamples } from '../curves/smart-curves.js';
@@ -159,6 +159,10 @@ function buildScaleOptions(meta) {
 }
 
 export function applyBellWidthScale(channelName, params = {}, options = {}) {
+    return getHistoryManager().recordSnapshotChange(`Bell width scale • ${channelName}`, () => applyBellWidthScaleInStep(channelName, params, options));
+}
+
+function applyBellWidthScaleInStep(channelName, params = {}, options = {}) {
     if (!channelName) {
         return { success: false, reason: 'invalid_channel' };
     }
@@ -246,7 +250,6 @@ export function applyBellWidthScale(channelName, params = {}, options = {}) {
         }
     }
 
-    captureState(`Bell width scale • ${channelName}`);
     triggerInkChartUpdate();
     triggerPreviewUpdate();
     triggerProcessingDetail(channelName);

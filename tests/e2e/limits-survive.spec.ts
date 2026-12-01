@@ -230,3 +230,50 @@ test('loading a measurement says when it returns limits to the loaded quad', asy
   expect(await page.locator('tr[data-channel="C"] .end-input').inputValue()).toBe('13107');
   await expect(page.locator('#statusContainer')).toContainText('Ink limits returned to the loaded .quad');
 });
+
+const editK: Record<string, (page: Page) => Promise<unknown>> = {
+  nudge: (page) => page.evaluate(() => {
+    const select = document.getElementById('editChannelSelect') as HTMLSelectElement;
+    select.value = 'K';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    (window as any).EDIT.selectedOrdinal = 4;
+    document.getElementById('editNudgeYUp')!.click();
+  }),
+  drag: (page) => page.evaluate(() => {
+    const w = window as any;
+    w.beginSmartPointDrag('K', 4);
+    w.updateSmartPointDrag('K', 4, { outputPercent: 6 });
+    w.endSmartPointDrag();
+  }),
+  'deleted point': (page) => page.evaluate(() => (window as any).deleteSmartKeyPointByIndex('K', 8, { allowOutsideRange: true }))
+};
+for (const [edit, act] of Object.entries(editK)) {
+  for (const limit of [false, true]) {
+    test(`Revert returns the loaded correction: ${edit}${limit ? ', with a lowered limit' : ''}`, async ({ page }) => {
+      await open(page);
+      await setEditMode(page, true);
+      await loads.LAB(page);
+      if (limit) await limitC(page, '10');
+      const before = await exported(page);
+      const endsBefore = await ends(page);
+      await act(page);
+      await page.waitForTimeout(400);
+      expect(maxDiff(before.K, (await exported(page)).K)).toBeGreaterThan(20);
+      const revert = page.locator('#revertGlobalToMeasurementBtn');
+      await expect(revert).toBeEnabled();
+      await revert.evaluate((el: HTMLButtonElement) => el.click());
+      await page.waitForTimeout(500);
+      expectSame(before, await exported(page), 'reverted', 160);
+      // Seeding rounds a limit to 0.1%; Revert may put back the quad's exact value.
+      (await ends(page)).forEach((end, i) => expect(Math.abs(Number(end) - Number(endsBefore[i]))).toBeLessThanOrEqual(33));
+      await expect(revert).toBeDisabled();
+      expect(await page.evaluate(() => (window as any).LinearizationState.globalApplied)).toBe(true);
+
+      // Still a live correction: off shows the quad at its limits, on brings it back.
+      await toggle(page);
+      expect(peak((await exported(page)).C)).toBeLessThanOrEqual(limit ? 6554 : 13107);
+      await toggle(page);
+      expectSame(before, await exported(page), 'off and on after revert', 160);
+    });
+  }
+}

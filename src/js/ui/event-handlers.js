@@ -2652,11 +2652,9 @@ function initializeChannelRowHandlers() {
         const target = e.target;
 
         if (target.classList.contains('percent-input')) {
-            setLimitsEdited(true);
-            handlePercentInput(target, { commit: true });
+            commitInkLimit(target, handlePercentInput, { edited: true });
         } else if (target.classList.contains('end-input')) {
-            setLimitsEdited(true);
-            handleEndInput(target, { commit: true });
+            commitInkLimit(target, handleEndInput, { edited: true });
         }
     });
 
@@ -2665,6 +2663,17 @@ function initializeChannelRowHandlers() {
         if (typeof updatePreview !== 'undefined') {
             updatePreview();
         }
+    });
+}
+
+// One Undo step per limit edit. The browser has already put the typed value in the field.
+function commitInkLimit(input, handler, { edited = false } = {}) {
+    const channelName = input.closest('tr')?.getAttribute('data-channel');
+    undoable(`Change ${channelName} ink limit`, () => {
+        if (edited) {
+            setLimitsEdited(true);
+        }
+        handler(input, { commit: true });
     });
 }
 
@@ -2848,9 +2857,9 @@ function refreshInkLimitDisplays() {
         try {
             const manager = getStateManager();
             const options = { skipHistory: true, allowDuringRestore: true };
-            manager.setChannelValue(channelName, 'percentage', Number(percentForState), options);
-            manager.setChannelValue(channelName, 'endValue', Math.round(endForState), options);
-            manager.setChannelEnabled(channelName, endForState > 0, options);
+            manager.set(`printer.channelValues.${channelName}.percentage`, Number(percentForState), options);
+            manager.set(`printer.channelValues.${channelName}.endValue`, Math.round(endForState), options);
+            manager.set(`printer.channelStates.${channelName}.enabled`, endForState > 0, options);
         } catch (err) {
             console.warn('[INK DISPLAY] Failed to sync state for', channelName, err);
         }
@@ -3642,6 +3651,27 @@ export function restoreOriginalCurvesForGlobalReplacement() {
 
     return originalChannels;
 }
+
+// Put channels whose Smart points hold the correction back on the uncorrected curve, at their current limit.
+// Their points described the corrected curve, so they are cleared and seeded again from the next one.
+function returnSmartChannelsToLoadedQuad(channels) {
+    const loadedData = getLoadedQuadData?.();
+    const sources = loadedData?.sources || {};
+    const baselines = LinearizationState.getGlobalBaselineCurves?.() || loadedData?.originalCurves || {};
+    const curves = {};
+    channels.filter((ch) => isSmartCurveSourceTag(sources[ch]) && baselines[ch]).forEach((ch) => {
+        const end = getBaseEndFromInput(getChannelRow(ch)?.querySelector('.end-input'));
+        if (end <= 0) return;
+        // Seeding points rounds the limit to the percent field's 0.1%; that is not an edit.
+        const rounding = Math.abs(end - maxOfCurve(baselines[ch])) <= SEED_LIMIT_ROUNDING;
+        curves[ch] = rounding ? baselines[ch] : rescaleCurveToEnd(baselines[ch], end);
+    });
+    applyCurveSnapshot(curves, { skipScaleBaselineUpdate: true });
+    clearSmartStateForMeasurement(Object.keys(curves));
+}
+
+// Run a user action as one Undo step.
+const undoable = (description, change) => getHistoryManager().recordSnapshotChange(description, change);
 
 // A measurement restarts from the loaded quad, so Smart points describing an earlier curve go with it.
 // Left behind, they would stop the channel from taking the new correction.
@@ -4893,19 +4923,8 @@ function initializeFileHandlers() {
                 if (storedUncorrected) {
                     // The stored curves hold no correction, so switching it needs no change to them. Only Smart
                     // channels hold it, and turning it off returns those to the quad at their current limit.
-                    if (!applied && baselineSnapshot) {
-                        const sources = getLoadedQuadData?.()?.sources || {};
-                        const smartBaselines = {};
-                        channels.filter((ch) => isSmartCurveSourceTag(sources[ch]) && baselineSnapshot[ch]).forEach((ch) => {
-                            const end = getBaseEndFromInput(getChannelRow(ch)?.querySelector('.end-input'));
-                            if (end <= 0) return;
-                            // Seeding points rounds the limit to the percent field's 0.1%; that is not an edit.
-                            const rounding = Math.abs(end - maxOfCurve(baselineSnapshot[ch])) <= SEED_LIMIT_ROUNDING;
-                            smartBaselines[ch] = rounding ? baselineSnapshot[ch] : rescaleCurveToEnd(baselineSnapshot[ch], end);
-                        });
-                        applyCurveSnapshot(smartBaselines, { skipScaleBaselineUpdate: true });
-                        // Their points described the corrected curve. Cleared, they are seeded again when it is back on.
-                        clearSmartStateForMeasurement(Object.keys(smartBaselines));
+                    if (!applied) {
+                        returnSmartChannelsToLoadedQuad(channels);
                     }
                     usedSnapshot = !applied || !!correctedSnapshot;
                 } else if (applied) {
@@ -5143,25 +5162,6 @@ function initializeFileHandlers() {
             setLimitsEdited(false);
         };
 
-        // Runs `change` as one undo step, restoring everything if it throws.
-        const runSnapshotTransaction = (description, change) => {
-            const history = getHistoryManager();
-            syncGlobalHistoryState();
-            const transactionId = history.beginTransaction(description);
-            try {
-                history.captureState(`Before: ${description}`);
-                change();
-                syncGlobalHistoryState();
-                history.captureState(`After: ${description}`);
-                history.commit(transactionId);
-            } catch (error) {
-                if (history.activeTransaction?.id === transactionId) {
-                    history.rollback(transactionId);
-                }
-                throw error;
-            }
-        };
-
         const applyPrintBlack = (blackInput) => {
             const entry = LinearizationState.getGlobalData?.();
             const loadedData = getLoadedQuadData?.();
@@ -5180,7 +5180,7 @@ function initializeFileHandlers() {
 
             const black = rebased.printBlack;
             try {
-                runSnapshotTransaction('Set print black', () => {
+                undoable('Set print black', () => {
                     clearPerChannelCorrectionsForPrintBlack();
                     installPrintBlackQuad(source, black ? black.input : 100);
                     applyGlobalCorrectionEntry(rebuildLabEntryForNormalization(rebased), {
@@ -5228,20 +5228,10 @@ function initializeFileHandlers() {
                     if (normalized) {
                         console.log('✅ Global linearization file loaded:', file.name);
 
-                        if (typeof CurveHistory !== 'undefined' && CurveHistory && typeof CurveHistory.captureState === 'function') {
-                            CurveHistory.captureState('Before: Load Global Linearization');
-                        }
-
-                        dropPrintBlackSource();
-                        applyGlobalCorrectionEntry(normalized, { label: file.name });
-
-                        if (typeof CurveHistory !== 'undefined' && CurveHistory && typeof CurveHistory.captureState === 'function') {
-                            CurveHistory.captureState('After: Load Global Linearization (rebased)');
-                        }
-
-                        if (getLabSmoothingPercent() <= 0) {
-                            restoreZeroSmoothingSnapshot(normalized.filename);
-                        }
+                        undoable('Load global correction', () => {
+                            dropPrintBlackSource();
+                            applyGlobalCorrectionEntry(normalized, { label: file.name });
+                        });
 
                     } else {
                         throw new Error('Failed to parse linearization data');
@@ -5262,11 +5252,8 @@ function initializeFileHandlers() {
         if (elements.globalLinearizationToggle) {
             const toggle = elements.globalLinearizationToggle;
             toggle.addEventListener('change', () => {
-                if (LinearizationState.getGlobalData?.()?.printBlack) {
-                    runSnapshotTransaction('Toggle global correction', () => applyGlobalLinearizationToggle(toggle.checked));
-                } else {
-                    applyGlobalLinearizationToggle(toggle.checked);
-                }
+                const enabled = toggle.checked;
+                undoable('Toggle global correction', () => applyGlobalLinearizationToggle(enabled));
             });
 
             const initialApplied = !!(LinearizationState.getGlobalData() && LinearizationState.globalApplied);
@@ -5278,11 +5265,12 @@ function initializeFileHandlers() {
 
         // Global Revert Button Handler
         if (elements.revertGlobalToMeasurementBtn) {
-            elements.revertGlobalToMeasurementBtn.addEventListener('click', () => {
+            elements.revertGlobalToMeasurementBtn.addEventListener('click', () => undoable('Revert to measurement', () => {
+                const globalData = LinearizationState.getGlobalData?.();
                 // Guard: only perform revert when there's something to revert (Smart Curves exist OR data was edited)
                 try {
                     const revertState = computeGlobalRevertState();
-                    const { isMeasurement, hasSmartEdits, wasEdited, isBaked, globalData } = revertState;
+                    const { isMeasurement, hasSmartEdits, wasEdited, isBaked } = revertState;
                     const fmt = String(globalData?.format || '').toUpperCase();
                     const hasOriginal = Array.isArray(globalData?.originalData);
                     const isEnabled = LinearizationState.isGlobalEnabled();
@@ -5312,36 +5300,21 @@ function initializeFileHandlers() {
                     ? EDIT.selectedChannel
                     : null;
 
-                try {
-                    if (typeof CurveHistory !== 'undefined') {
-                        CurveHistory.captureState('Before: Revert Global to Measurement');
-                    }
-                } catch (err) {
-                    console.warn('Failed to capture history state:', err);
-                }
 
                 const printer = getCurrentPrinter();
                 const channels = printer?.channels || [];
-                const smartRestoreSummary = resetSmartPointsForChannels(channels, {
-                    skipUiRefresh: true,
-                    forceReinitialize: true
-                });
-
-                if (typeof DEBUG_LOGS !== 'undefined' && DEBUG_LOGS) {
-                    console.log('[DEBUG REVERT] Smart points restored during global revert', smartRestoreSummary);
-                }
-
+                const live = getLoadedQuadData?.()?.correctionMethod === CORRECTION_METHODS.SIMPLE_SCALING;
                 usePrintBlackSource(true);
-                const restoredChannels = restoreChannelsToRebasedSources(channels);
-
-                if (typeof DEBUG_LOGS !== 'undefined' && DEBUG_LOGS) {
-                    console.log('[DEBUG REVERT] Baselines restored for channels', restoredChannels);
-                }
-
-                try {
-                    reapplyCurrentGlobalScale({ skipHistory: true, reason: 'globalRevert' });
-                } catch (scaleErr) {
-                    console.warn('[DEBUG REVERT] Failed to reapply global scale after revert:', scaleErr);
+                if (live) {
+                    returnSmartChannelsToLoadedQuad(channels);
+                } else {
+                    resetSmartPointsForChannels(channels, { skipUiRefresh: true, forceReinitialize: true });
+                    restoreChannelsToRebasedSources(channels);
+                    try {
+                        reapplyCurrentGlobalScale({ skipHistory: true, reason: 'globalRevert' });
+                    } catch (scaleErr) {
+                        console.warn('[DEBUG REVERT] Failed to reapply global scale after revert:', scaleErr);
+                    }
                 }
 
                 const globalBtnRef = document.getElementById('revertGlobalToMeasurementBtn');
@@ -5357,13 +5330,20 @@ function initializeFileHandlers() {
 
                 // Keep linearization state/applied flags in sync for modular + legacy consumers
                 if (globalData) {
+                    const baselineCurves = LinearizationState.getGlobalBaselineCurves?.();
+                    const correctedCurves = LinearizationState.globalCorrectedCurvesBase;
                     LinearizationState.setGlobalData(globalData, true, { source: 'measurement' });
+                    LinearizationState.setGlobalBaselineCurves(baselineCurves);
+                    LinearizationState.setGlobalCorrectedCurves(correctedCurves);
                     updateAppState({ linearizationData: globalData, linearizationApplied: true });
                     if (isBrowser) {
                         globalScope.linearizationData = globalData;
                         globalScope.linearizationApplied = true;
                     }
                     setGlobalBakedState(null);
+                }
+                if (live) {
+                    refreshSmartCurvesFromMeasurements();
                 }
 
                 try {
@@ -5461,7 +5441,7 @@ function initializeFileHandlers() {
                     console.warn('Failed to restore Edit Mode selection:', err);
                 }
 
-            });
+            }));
 
             console.log('✅ Global revert button handler initialized');
         } else {
@@ -5513,7 +5493,7 @@ function initializeContrastIntentHandlers() {
             // Apply preset intent
             const preset = getPreset(selectedId);
             if (preset) {
-                scheduleIntentApply(() => setContrastIntent(preset.id, preset.params, 'preset'));
+                scheduleIntentApply(() => undoable('Change Contrast Intent', () => setContrastIntent(preset.id, preset.params, 'preset')));
             } else {
                 console.warn('Unknown intent preset:', selectedId);
             }
@@ -5526,7 +5506,7 @@ function initializeContrastIntentHandlers() {
 
     if (elements.applyIntentToQuadBtn) {
         elements.applyIntentToQuadBtn.addEventListener('click', () => {
-            applyIntentToLoadedCurve();
+            undoable('Apply Contrast Intent', applyIntentToLoadedCurve);
         });
     }
 }
@@ -6035,20 +6015,7 @@ export function setupChannelRow(tr) {
             const parsed = await parseLinearizationFile(fileInput, file.name);
             const normalized = normalizeAndValidateLinearizationImport(parsed, file.name);
 
-            if (typeof CurveHistory !== 'undefined' && CurveHistory && typeof CurveHistory.captureState === 'function') {
-                // Capture current channel state for debugging
-                if (typeof DEBUG_LOGS !== 'undefined' && DEBUG_LOGS) {
-                    const row = document.querySelector(`[data-channel="${channelName}"]`);
-                    const percentInput = row?.querySelector('.percent-input');
-                    const checkbox = row?._virtualCheckbox;
-                    console.log(`[UNDO DEBUG] Before snapshot for ${channelName}:`, {
-                        percent: percentInput?.value,
-                        enabled: checkbox?.checked
-                    });
-                }
-                CurveHistory.captureState(`Before: Load Per-Channel Linearization (${channelName})`);
-            }
-
+            undoable(`Load ${channelName} correction`, () => {
             perChannelLinearizationMap[channelName] = normalized;
             perChannelEnabledMap[channelName] = true;
             perChannelFilenamesMap[channelName] = file.name;
@@ -6121,16 +6088,7 @@ export function setupChannelRow(tr) {
             updateSessionStatus();
             updateRevertButtonsState();
 
-            // Capture "After:" snapshot to pair with "Before:" for proper undo/redo
-            if (typeof CurveHistory !== 'undefined' && CurveHistory && typeof CurveHistory.captureState === 'function') {
-                try {
-                    CurveHistory.captureState(`After: Load Per-Channel Linearization (${channelName})`);
-                } catch (err) {
-                    if (typeof DEBUG_LOGS !== 'undefined' && DEBUG_LOGS) {
-                        console.warn('[per-channel] Failed to capture After snapshot:', err);
-                    }
-                }
-            }
+            });
         } catch (error) {
             console.error('Per-channel linearization file error:', error);
             showStatus(`Error loading ${channelName} linearization: ${error.message}`);
@@ -6195,7 +6153,7 @@ export function setupChannelRow(tr) {
     }
 
     if (perChannelRevert) {
-        perChannelRevert.addEventListener('click', () => {
+        perChannelRevert.addEventListener('click', () => undoable(`Revert ${channelName}`, () => {
             const savedSel = (isEditModeEnabled() && typeof EDIT !== 'undefined' && EDIT && EDIT.selectedChannel)
                 ? EDIT.selectedChannel
                 : null;
@@ -6222,10 +6180,6 @@ export function setupChannelRow(tr) {
             setRevertInProgress(true);
 
             try {
-                if (typeof CurveHistory !== 'undefined' && CurveHistory && typeof CurveHistory.captureState === 'function') {
-                    CurveHistory.captureState(`Before: Revert ${channelName} to Measurement`);
-                }
-
                 const manager = typeof getStateManager === 'function' ? getStateManager() : null;
                 const loadedData = ensureLoadedQuadData(() => ({ curves: {}, sources: {}, keyPoints: {}, keyPointsMeta: {}, baselineEnd: {}, rebasedCurves: {}, rebasedSources: {} }));
                 let restoredBaselines = [];
@@ -6373,7 +6327,7 @@ export function setupChannelRow(tr) {
                     console.warn('[revert-global] final button refresh failed:', err);
                 }
             }
-        });
+        }));
     }
 
     refreshPerChannelDisplay();
@@ -6388,8 +6342,10 @@ export function setupChannelRow(tr) {
         },
         dispatchEvent: function(event) {
             if (tr._checkboxChangeHandler && event.type === 'change') {
-                setLimitsEdited(true);
-                tr._checkboxChangeHandler();
+                undoable(`Switch ${channelName} ${enableCheckbox.checked ? 'on' : 'off'}`, () => {
+                    setLimitsEdited(true);
+                    tr._checkboxChangeHandler();
+                });
             }
         }
     };
@@ -6434,8 +6390,8 @@ export function setupChannelRow(tr) {
         });
     };
 
-    markEditing(percentInput, () => handlePercentInput(percentInput, { commit: true }));
-    markEditing(endInput, () => handleEndInput(endInput, { commit: true }));
+    markEditing(percentInput, () => commitInkLimit(percentInput, handlePercentInput));
+    markEditing(endInput, () => commitInkLimit(endInput, handleEndInput));
 
     const commitDensityInput = () => {
         if (!densityInput) return;
@@ -6678,7 +6634,7 @@ function initializeEditModeHandlers() {
     if (editModeToggleBtn) {
         editModeToggleBtn.addEventListener('click', () => {
             const currentState = isEditModeEnabled();
-            setEditMode(!currentState, { recordHistory: true });
+            undoable(currentState ? 'Disable Edit Mode' : 'Enable Edit Mode', () => setEditMode(!currentState));
         });
 
         console.log('✅ Edit mode toggle button handler initialized');
