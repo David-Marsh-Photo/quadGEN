@@ -1,6 +1,6 @@
 # quadGEN Architecture Map
 
-Generated on 2026-12-05T20:15:54.518Z
+Generated on 2026-12-05T20:16:28.114Z
 
 This diagram groups source modules by their primary directory and highlights cross-cluster dependencies.
 

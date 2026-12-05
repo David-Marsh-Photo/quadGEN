@@ -6,6 +6,22 @@ This changelog follows a concise, user-facing format. Engineering details live i
 
 ## [Unreleased]
 ### Added
+- _Nothing yet._
+
+### Changed
+- _Nothing yet._
+
+### Fixed
+- _Nothing yet._
+
+### Removed
+- _Nothing yet._
+
+### Docs
+- _Nothing yet._
+
+## [6.0.0] — 2026-12-05
+### Added
 - **Scan Chart** (Global Correction → Measure Chart): read a flatbed scan of the quadGEN scan chart instead of measuring patches with an instrument. The scan is shown with every chart mark and sampled patch outlined; point at a patch to see its reading, or show how unevenly the plate printed. Each of the 40 steps is averaged from six copies spread over the chart, with the plate's unevenness fitted out, and a scan that is not the chart, or whose copies disagree, is refused with the reason. Add scans of several prints made with the same .quad and they are combined, each print counted once: the list shows how far each print sits from the others and flags one that is far off or a print scanned twice, and the correction smooths more where the prints disagree. Generate Correction and Save as .txt work as they do for typed L* values. An optional scanner flare setting is remembered in the browser. Download Chart saves the chart to print (an uncompressed RGB TIFF, 3.7 × 6.1 in at 720 dpi), and the tab explains how to print and scan it.
 
 ### Changed
@@ -16,9 +32,6 @@ This changelog follows a concise, user-facing format. Engineering details live i
 - Smart point numbers no longer pile on top of each other where points are close together: a number that would cover another goes below its point, and one with no room is left out (its marker stays).
 - An empty “Channel change” menu no longer shows under a loaded correction.
 - Readings that cannot be read in Measure Chart are refused with the reason, and no longer change the curve or add an Undo step.
-
-### Removed
-- _Nothing yet._
 
 ### Docs
 - Help: the Workflow covers printing and scanning the scan chart; the ReadMe adds scanning and the QuadToneRIP curve-permission problem; the Glossary adds Scan chart, Scanner flare, Plate unevenness and Between prints, and its Auto white/black limit entries now describe what they do (they had said the options were disabled).
