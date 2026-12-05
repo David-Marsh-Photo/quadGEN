@@ -128,6 +128,7 @@ describe('readScanChart', () => {
 
     const trimmed = readScanChart(scan, { flarePercent: 1.7 });
     const paperY = Math.max(...r.steps.map((s) => yFromLstar(s.L)));
+    expect(r.paperY).toBeCloseTo(paperY, 9);
     trimmed.steps.forEach((s, k) => {
       expect(s.L).toBeCloseTo(lstarFromY(Math.max(yFromLstar(r.steps[k].L) - 0.017 * paperY, 1e-5)), 6);
     });

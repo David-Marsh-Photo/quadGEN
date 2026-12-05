@@ -6,10 +6,11 @@ This changelog follows a concise, user-facing format. Engineering details live i
 
 ## [Unreleased]
 ### Added
-- _Nothing yet._
+- Scan Chart: Measure flare with an instrument (under Advanced). Click 3 to 5 patches you have read with an instrument and type each reading; quadGEN works out the scanner's flare, shows how far each reading is off with it, and offers to use it. It allows for the scanner and the instrument seeing paper white differently, which does not change a correction.
 
 ### Changed
-- _Nothing yet._
+- Scan Chart: on wide screens the column beside the scan scrolls on its own, so the scan stays in place while you click patches.
+- Scan Chart no longer reads as photogravure-only: the how-to covers digital negatives (invert the chart, contact-print it, scan the finished print), and plate wording is now general (**Show unevenness**, the summary's **Evenness** row, the Print unevenness glossary entry).
 
 ### Fixed
 - _Nothing yet._
@@ -18,7 +19,7 @@ This changelog follows a concise, user-facing format. Engineering details live i
 - _Nothing yet._
 
 ### Docs
-- _Nothing yet._
+- Glossary: Scanner flare explains how to measure it with an instrument.
 
 ## [6.0.0] — 2026-12-05
 ### Added

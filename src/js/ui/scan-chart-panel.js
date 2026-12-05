@@ -4,10 +4,14 @@
 
 import { readScanChart, rgbaToLuminance } from '../scan/scan-chart-reader.js';
 import { combineScanReadings, SUSPECT_RMS_LSTAR } from '../scan/scan-chart-combine.js';
+import { fitScannerFlare } from '../scan/scan-flare-fit.js';
 import { SCAN_CHART, SCAN_CHART_FILENAME, encodeScanChartTiff } from '../scan/scan-chart.js';
 import { downloadFile } from '../files/file-operations.js';
 
 const FLARE_STORAGE_KEY = 'quadgen.scanFlarePercent';
+const MAX_FLARE_PERCENT = 10;
+// A fitted flare that leaves a reading further off than this (L*) is probably a misread patch.
+const MISREAD_LSTAR = 1.5;
 const MAX_PIXELS = 80e6;
 const MARK_RADIUS_IN = SCAN_CHART.markRadii[0] / SCAN_CHART.dpi;
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -19,7 +23,8 @@ const COLORS = {
   candidate: '#eab308',
   lighter: [239, 68, 68],
   darker: [59, 130, 246],
-  fit: '#2563eb'
+  fit: '#2563eb',
+  measured: '#d946ef'
 };
 
 const el = {};
@@ -36,6 +41,11 @@ let viewScale = 0;
 // After the list is rebuilt, keep keyboard focus in place: 'selected' row or the Add Scans button.
 let focusAfterRender = null;
 let notifyChange = () => {};
+// Instrument readings for working out the flare, each tied to one patch of one scan:
+// { id, scanId, scanName, patchIndex, input, zone, scanL (before flare), paperY, instrumentL }.
+let flareReadings = [];
+let nextReadingId = 1;
+let suggestedFlare = null;
 
 const selectedScan = () => scans.find((s) => s.id === selectedId) || null;
 const readScans = () => scans.filter((s) => s.result?.ok);
@@ -235,6 +245,17 @@ function draw() {
     ctx.stroke();
   }
 
+  if (measuring()) {
+    for (const reading of flareReadings.filter((f) => f.scanId === scan.id)) {
+      const p = r.patches[reading.patchIndex];
+      if (!p) continue;
+      ctx.lineWidth = 3 * px;
+      ctx.strokeStyle = COLORS.measured;
+      circle(p.x, p.y, p.r + 6 * px);
+      ctx.stroke();
+    }
+  }
+
   if (hover) {
     for (const p of r.patches.filter((q) => q.step === hover.step)) {
       ctx.lineWidth = 4 * px;
@@ -395,7 +416,7 @@ function renderSummary() {
         ? `v1: paper gaps read ${r.plate.gapOffset.toFixed(2)} L* light, fitted out`
         : 'v2']);
       const offsets = r.patches.map((p) => p.plateOffset);
-      rows.push(['Plate', `uneven by ${(Math.max(...offsets) - Math.min(...offsets)).toFixed(1)} L* across the chart, fitted out`]);
+      rows.push(['Evenness', `uneven by ${(Math.max(...offsets) - Math.min(...offsets)).toFixed(1)} L* across the chart, fitted out`]);
       rows.push(['Each step', `± ${r.precision.toFixed(2)} L*`]);
       rows.push(['Paper, black', `L* ${r.steps[0].L.toFixed(1)}, ${r.steps[r.steps.length - 1].L.toFixed(1)}`]);
     }
@@ -434,7 +455,7 @@ function showHoverText() {
   const p = hover;
   const r = selectedScan()?.result;
   if (!p || !r) {
-    el.hover.textContent = 'Point at a patch to see its reading.';
+    el.hover.textContent = measuring() ? 'Click each patch you measured with the instrument.' : 'Point at a patch to see its reading.';
     return;
   }
   const parts = [`${p.input.toFixed(1)}%`, `zone ${p.zone}`, `this copy L* ${p.L.toFixed(1)}`];
@@ -444,7 +465,125 @@ function showHoverText() {
     if (p.weight < 0.5) parts.push('counted less: far from its copies');
   }
   if (p.clippedFraction > 0.01) parts.push('highlights clipped');
+  if (measuring() && r.ok) {
+    const index = r.patches.indexOf(p);
+    const added = flareReadings.some((f) => f.scanId === selectedId && f.patchIndex === index);
+    parts.push(added ? 'reading added' : 'click to add your reading');
+  }
   el.hover.textContent = parts.join(' · ');
+}
+
+// ---------- measuring flare with an instrument ----------
+
+function measuring() {
+  const outer = el.flareMeasure?.parentElement?.closest('details');
+  return !!el.flareMeasure?.open && (!outer || outer.open);
+}
+
+function addFlareReading(patch) {
+  const scan = selectedScan();
+  const r = scan?.result;
+  const patchIndex = r?.ok ? r.patches.indexOf(patch) : -1;
+  if (patchIndex < 0) return;
+  let reading = flareReadings.find((f) => f.scanId === scan.id && f.patchIndex === patchIndex);
+  if (!reading) {
+    reading = {
+      id: nextReadingId++, scanId: scan.id, scanName: scan.name, patchIndex,
+      input: patch.input, zone: patch.zone, scanL: patch.L, paperY: r.paperY, instrumentL: NaN
+    };
+    flareReadings.push(reading);
+    renderFlareReadings();
+    draw();
+    showHoverText();
+  }
+  // Scroll only as far as needed to show the input, so the scan moves as little as possible.
+  const input = el.flareReadings.querySelector(`input[data-reading-id="${reading.id}"]`);
+  input?.focus({ preventScroll: true });
+  input?.scrollIntoView({ block: 'nearest' });
+}
+
+function renderFlareReadings() {
+  if (!el.flareReadings) return;
+  const live = new Set(readScans().map((s) => s.id));
+  flareReadings = flareReadings.filter((f) => live.has(f.scanId));
+  const several = live.size > 1;
+  const percent = (v) => (Number.isInteger(v) ? `${v}%` : `${v.toFixed(1)}%`);
+  el.flareReadings.replaceChildren(...flareReadings.map((f) => {
+    const li = document.createElement('li');
+    li.className = 'flex items-center gap-2';
+    const label = document.createElement('span');
+    label.className = 'flex-1 min-w-0';
+    label.textContent = `${percent(f.input)} · scan ${f.scanL.toFixed(1)}${several ? ` · ${f.scanName}` : ''}`;
+    label.title = `${percent(f.input)} patch in zone ${f.zone}: the scan reads it as L* ${f.scanL.toFixed(1)}, before flare`;
+    const input = document.createElement('input');
+    input.type = 'number';
+    input.min = '0';
+    input.max = '100';
+    input.step = '0.1';
+    input.className = 'w-16 px-1 py-0.5 border border-gray-300 rounded';
+    input.dataset.readingId = String(f.id);
+    input.setAttribute('aria-label', `Instrument L* for the ${percent(f.input)} patch in zone ${f.zone}`);
+    if (Number.isFinite(f.instrumentL)) input.value = String(f.instrumentL);
+    const error = document.createElement('span');
+    error.className = 'w-14 text-right text-gray-500';
+    error.dataset.errorId = String(f.id);
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'px-1 text-gray-500 hover:text-red-600';
+    remove.dataset.removeReading = String(f.id);
+    remove.setAttribute('aria-label', `Remove the ${percent(f.input)} patch in zone ${f.zone}`);
+    remove.textContent = '×';
+    li.append(label, input, error, remove);
+    return li;
+  }));
+  updateFlareFit();
+}
+
+function updateFlareFit() {
+  if (!el.flareFit) return;
+  const entered = flareReadings.filter((f) => Number.isFinite(f.instrumentL));
+  const fit = fitScannerFlare(entered);
+  el.flareReadings.querySelectorAll('[data-error-id]').forEach((span) => { span.textContent = ''; });
+  el.flareUse.classList.add('hidden');
+  suggestedFlare = null;
+  if (!flareReadings.length) {
+    el.flareFit.textContent = '';
+    return;
+  }
+  if (!fit.ok) {
+    el.flareFit.textContent = fit.reason;
+    return;
+  }
+  entered.forEach((f, i) => {
+    const span = el.flareReadings.querySelector(`[data-error-id="${f.id}"]`);
+    if (span) {
+      span.textContent = `off ${Math.abs(fit.errors[i]).toFixed(1)}`;
+      span.title = 'How far the scan, with this flare, is from your reading (L*)';
+    }
+  });
+  if (fit.flarePercent > MAX_FLARE_PERCENT) {
+    el.flareFit.textContent = `These readings give ${fit.flarePercent.toFixed(1)}% flare, more than the ${MAX_FLARE_PERCENT}% this field takes. Check each was measured on the patch you clicked.`;
+    return;
+  }
+  const value = Math.max(0, Math.round(fit.flarePercent * 10) / 10);
+  const lead = fit.flarePercent < 0
+    ? `No flare found (${fit.flarePercent.toFixed(1)}%): the scan reads the darks no lighter than your instrument.`
+    : `Flare ${value.toFixed(1)}%.`;
+  let text = `${lead} With it the scan matches your readings to ${fit.rms.toFixed(1)} L* (rms).`;
+  if (fit.worst > MISREAD_LSTAR) text += ` One reading is ${fit.worst.toFixed(1)} L* off: check it was measured on the patch you clicked.`;
+  if (value === currentFlare()) text += ' In use.';
+  el.flareFit.textContent = text;
+  if (value !== currentFlare()) {
+    suggestedFlare = value;
+    el.flareUse.textContent = `Use ${value.toFixed(1)}%`;
+    el.flareUse.classList.remove('hidden');
+  }
+}
+
+function onMeasureToggle() {
+  el.canvas.style.cursor = measuring() ? 'crosshair' : '';
+  draw();
+  showHoverText();
 }
 
 function handleHover(event) {
@@ -484,6 +623,7 @@ function render() {
   draw();
   drawPlot();
   renderSummary();
+  renderFlareReadings();
   showHoverText();
   if (focusAfterRender === 'selected') el.list?.querySelector('button[aria-pressed="true"]')?.focus();
   else if (focusAfterRender === 'open') el.open?.focus();
@@ -523,13 +663,13 @@ export function saveScanLabText() {
     const [{ name, result: r }] = read;
     header = [
       `# quadGEN scan chart ${versions}, read from ${name}`,
-      `# 40 steps from ${r.patches.length} patches; plate unevenness fitted out; scanner flare ${flare}%`
+      `# 40 steps from ${r.patches.length} patches; unevenness across the print fitted out; scanner flare ${flare}%`
     ];
     filename = `${name.replace(/\.[^.]+$/, '') || 'scan'}-LAB.txt`;
   } else {
     header = [
       `# quadGEN scan chart ${versions}, read from ${read.length} prints: ${read.map((s) => s.name).join(', ')}`,
-      `# each step listed once per print; plate unevenness fitted out; scanner flare ${flare}%`
+      `# each step listed once per print; unevenness across the print fitted out; scanner flare ${flare}%`
     ];
     filename = `scan-chart-${read.length}-prints-LAB.txt`;
   }
@@ -568,7 +708,11 @@ export function initializeScanChartPanel({ onResultChange } = {}) {
     plot: $('scanChartPlot'),
     summary: $('scanChartSummary'),
     warnings: $('scanChartWarnings'),
-    flare: $('scanChartFlare')
+    flare: $('scanChartFlare'),
+    flareMeasure: $('scanChartFlareMeasure'),
+    flareReadings: $('scanChartFlareReadings'),
+    flareFit: $('scanChartFlareFit'),
+    flareUse: $('scanChartFlareUse')
   });
   if (!el.canvas || !el.drop) return;
   if (typeof onResultChange === 'function') notifyChange = onResultChange;
@@ -597,7 +741,7 @@ export function initializeScanChartPanel({ onResultChange } = {}) {
     else if (target.dataset.scanId) selectScan(Number(target.dataset.scanId));
   });
   el.clear?.addEventListener('click', removeAllScans);
-  el.flare.addEventListener('change', () => {
+  const applyFlareField = () => {
     const v = currentFlare();
     el.flare.value = String(v);
     try {
@@ -606,6 +750,32 @@ export function initializeScanChartPanel({ onResultChange } = {}) {
       // ignore storage failures
     }
     if (!busy && scans.some((s) => s.bitmap)) rereadAll();
+    else updateFlareFit();
+  };
+  el.flare.addEventListener('change', applyFlareField);
+  el.flareUse?.addEventListener('click', () => {
+    if (suggestedFlare === null || busy) return;
+    el.flare.value = String(suggestedFlare);
+    applyFlareField();
+  });
+  el.flareMeasure?.addEventListener('toggle', onMeasureToggle);
+  el.flareMeasure?.parentElement?.closest('details')?.addEventListener('toggle', onMeasureToggle);
+  el.flareReadings?.addEventListener('input', (event) => {
+    const reading = flareReadings.find((f) => String(f.id) === event.target.dataset?.readingId);
+    if (!reading) return;
+    reading.instrumentL = event.target.value === '' ? NaN : parseFloat(event.target.value);
+    updateFlareFit();
+  });
+  el.flareReadings?.addEventListener('click', (event) => {
+    const id = event.target.closest('button')?.dataset.removeReading;
+    if (!id) return;
+    flareReadings = flareReadings.filter((f) => String(f.id) !== id);
+    renderFlareReadings();
+    draw();
+    showHoverText();
+  });
+  el.canvas.addEventListener('click', () => {
+    if (measuring() && hover) addFlareReading(hover);
   });
   el.showPlate.addEventListener('change', draw);
   el.canvas.addEventListener('mousemove', handleHover);

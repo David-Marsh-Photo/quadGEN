@@ -2245,8 +2245,8 @@ export function getHelpGlossaryHTML(){
         <dt>Patch</dt>
         <dd>Individual tonal step within a step wedge or calibration target. Each patch represents a specific input percentage (e.g., 0%, 10%, 20%) and is measured separately to build the correction curve. A typical 21-step target contains 21 patches at 5% intervals.</dd>
 
-        <dt>Plate unevenness</dt>
-        <dd>A print or plate printing lighter in one area than another. The quadGEN scan chart prints every step six times in different places, so Scan Chart fits a smooth position effect across the chart and removes it from each step. The summary's Plate row gives how much was fitted out, and Show plate unevenness colors each patch by it.</dd>
+        <dt>Print unevenness</dt>
+        <dd>A print or plate printing lighter in one area than another, from uneven coating, exposure, inking or wiping. The quadGEN scan chart prints every step six times in different places, so Scan Chart fits a smooth position effect across the chart and removes it from each step. The summary's Evenness row gives how much was fitted out, and Show unevenness colors each patch by it.</dd>
 
         <dt>Printer space</dt>
         <dd>Coordinate system where 0 represents white (no ink) and 100 represents maximum ink (black), matching how printers actually operate. Point (0,0) = white input produces no ink output (white); point (100,100) = black input produces maximum ink output (black). This is quadGEN's native coordinate system for all internal processing, curve display, and .quad file generation. Input data from image space sources (ACV, LUT, custom intents) is automatically transformed to printer space.</dd>
@@ -2255,7 +2255,7 @@ export function getHelpGlossaryHTML(){
         <dd>quadGEN's printable calibration chart (Measure Chart → Scan Chart → Download Chart): 40 steps from 0 to 100% input, closer together near paper white and black, each printed six times in scattered places, with ten ring marks that let quadGEN find the chart in a flatbed scan at any size or rotation. It is an uncompressed RGB TIFF, 3.7 × 6.1 in at 720 dpi. Print it with no color management through the <code>.quad</code> you are correcting, then add the scan in the Scan Chart tab.</dd>
 
         <dt>Scanner flare</dt>
-        <dd>Stray light inside a flatbed scanner that makes dark patches read lighter than they printed. The Scanner flare field in Scan Chart removes it as a percent of paper white and is remembered in the browser. Leave it at 0 unless you have compared your scanner with instrument readings; the Epson Expression 11000XL measured about 1.5–1.7%.</dd>
+        <dd>Stray light inside a flatbed scanner that makes dark patches read lighter than they printed. The Scanner flare field in Scan Chart (under Advanced) removes it as a percent of paper white and is remembered in the browser. Leave it at 0 unless you know your scanner's value. With an instrument you can measure it: open Measure flare with an instrument, click 3 to 5 patches you have read (the paper step, the darkest step and a few dark grays) and type each reading; quadGEN works out the flare and offers to use it. The Epson Expression 11000XL measured about 1.5–1.7%.</dd>
 
         <dt>Snapshot pair</dt>
         <dd>Undo entry created from a “Before:”/“After:” capture. quadGEN automatically rewinds to the matching “Before:” snapshot, then stores both states together so redo replays the pair in the correct order.</dd>
@@ -2379,7 +2379,8 @@ export function getHelpWorkflowHTML(){
           <p><strong>Option C — Scan workflow (no measuring device)</strong></p>
           <ul>
             <li>In Global Correction, click <strong>Measure Chart</strong>, open the <strong>Scan Chart</strong> tab and click <strong>Download Chart</strong>.</li>
-            <li>Print the chart at 100% through QTR/Print‑Tool with No Color Management, using the <code>.quad</code> from step 2/3. Do not open and re-save it in an image editor first.</li>
+            <li>Print the chart at 100% through QTR/Print‑Tool with No Color Management, using the <code>.quad</code> from step 2/3. Do not open and re-save it in an image editor first, except to invert it for a digital negative.</li>
+            <li>Digital negatives (Pt/Pd, cyanotype, kallitype and other contact-printing processes): invert the chart as you would an image, without resizing it or converting its colors, print it on film and contact-print it as usual. Scan the finished print, not the film.</li>
             <li>Prints, and plates, of the same <code>.quad</code> differ by a little. Printing the chart two or three times gives a steadier correction.</li>
           </ul>
         </li>
@@ -2405,7 +2406,7 @@ export function getHelpWorkflowHTML(){
         <li>
           <p><strong>Option C — Scan workflow</strong></p>
           <ol>
-            <li><strong>Scan each print</strong> once it is dry and flat: flatbed, reflective color, 300 dpi (150 is enough), every automatic adjustment off, the scanner's color profile embedded. Save as PNG or JPEG and do not crop, straighten or re-save it. Any rotation is fine; include all ten ring marks.</li>
+            <li><strong>Scan each print</strong> (the finished print, not a negative) once it is dry and flat: flatbed, reflective color, 300 dpi (150 is enough), every automatic adjustment off, the scanner's color profile embedded. Save as PNG or JPEG and do not crop, straighten or re-save it. Any rotation or mirroring is fine; include all ten ring marks.</li>
             <li><strong>Add the scans</strong>: Measure Chart → Scan Chart → <strong>Add Scans…</strong>, or drop the files on the dialog. Add one scan per print, all made with the same <code>.quad</code>.</li>
             <li><strong>Check each scan</strong>: click it in the list. The ring marks should be circled green and every patch outlined; the summary gives paper and black L* and how unevenly the chart printed (fitted out). Point at a patch to see its reading and its five other copies.</li>
             <li><strong>Check the prints together</strong>: the list shows how far each print sits from the others. A print far from the rest is flagged; remove it if it was a bad print. Two scans noted as the same print are one print scanned twice, so remove one.</li>

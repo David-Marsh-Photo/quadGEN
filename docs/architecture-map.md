@@ -1,6 +1,6 @@
 # quadGEN Architecture Map
 
-Generated on 2026-12-05T20:16:28.114Z
+Generated on 2026-12-05T21:44:53.298Z
 
 This diagram groups source modules by their primary directory and highlights cross-cluster dependencies.
 
@@ -15,7 +15,7 @@ flowchart TD
   G_js_legacy["Legacy\n(4 modules)"]
   G_js_math["Math\n(1 modules)"]
   G_js_parsers["Parsers\n(1 modules)"]
-  G_js_scan["Scan\n(3 modules)"]
+  G_js_scan["Scan\n(4 modules)"]
   G_js_ui["UI\n(37 modules)"]
   G_js_utils["Utilities\n(3 modules)"]
   G_src["Entry & Root\n(1 modules)"]
@@ -55,7 +55,7 @@ flowchart TD
   G_js_ui -->|8| G_js_legacy
   G_js_ui -->|2| G_js_math
   G_js_ui -->|2| G_js_parsers
-  G_js_ui -->|3| G_js_scan
+  G_js_ui -->|4| G_js_scan
   G_js_ui -->|13| G_js_utils
   G_src -->|1| G_js_ai
   G_src -->|9| G_js_core
@@ -103,10 +103,11 @@ flowchart TD
   - src/js/math/interpolation.js
 - **Parsers** (1 modules)
   - src/js/parsers/file-parsers.js
-- **Scan** (3 modules)
+- **Scan** (4 modules)
   - src/js/scan/scan-chart-combine.js
   - src/js/scan/scan-chart-reader.js
   - src/js/scan/scan-chart.js
+  - src/js/scan/scan-flare-fit.js
 - **UI** (37 modules)
   - src/js/ui/edit-mode.js
   - src/js/ui/status-service.js

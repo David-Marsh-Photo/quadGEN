@@ -595,7 +595,7 @@ export function readScanChart(image, { flarePercent = 0 } = {}) {
   const clippedPatches = patches.filter((p) => p.clippedFraction > 0.01).length;
   if (clippedPatches) warnings.push(`${clippedPatches} patches have clipped highlights. Turn off automatic exposure or lower the scanner's brightness.`);
   const outliers = patches.filter((p) => p.weight < 0.5).length;
-  if (outliers > 12) warnings.push(`${outliers} patches read far from their copies (dust, scratches or uneven wiping).`);
+  if (outliers > 12) warnings.push(`${outliers} patches read far from their copies (dust, scratches, or uneven coating, inking or wiping).`);
 
   return {
     ...withPatches,
@@ -605,6 +605,8 @@ export function readScanChart(image, { flarePercent = 0 } = {}) {
     patches,
     steps,
     plate: { terms: fitResult.plateTerms, gapOffset: fitResult.gapOffset },
+    // The paper's luminance before flare is trimmed: the flare is a percent of it.
+    paperY,
     precision: fitResult.residualScale / Math.sqrt(6),
     warnings
   };

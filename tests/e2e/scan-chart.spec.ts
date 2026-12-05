@@ -126,3 +126,67 @@ test('Scan Chart combines several prints, each counted once', async ({ page }, t
   await expect(page.locator('#globalLinearizationFilename')).toHaveText('prints-LAB.txt');
   expect(maxDiff(await exportK(page), combinedK)).toBeLessThanOrEqual(16);
 });
+
+test('Scan Chart works out the scanner flare from instrument readings', async ({ page }) => {
+  // A studio-sized window, so the scan and the readings list are both on screen.
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto(indexUrl);
+  await page.waitForFunction(() => typeof (window as any).buildFile === 'function');
+  await openGlobalCorrectionTab(page);
+  await page.click('#manualLstarBtn');
+  await page.locator('#lstarTabManual').focus();
+  await page.keyboard.press('ArrowRight');
+  await page.setInputFiles('#scanChartFile', scanPath);
+  await expect(page.locator('#scanChartStatus')).toContainText('40 steps from 252 patches');
+  const paperL = Number(/Paper, black\s*L\* ([\d.]+)/.exec((await page.locator('#scanChartSummary').textContent()) || '')?.[1]);
+
+  // Find a paper patch, a black one and a dark gray by pointing across the scan (with the panel
+  // open, since opening it can change the layout).
+  await page.getByText('Advanced', { exact: true }).click();
+  const measure = page.getByText('Measure flare with an instrument');
+  await measure.click();
+  const canvasBox = async () => (await page.locator('#scanChartCanvas').boundingBox())!;
+  const box = await canvasBox();
+  // Positions are kept relative to the scan: the panel scrolls as readings are added.
+  const found: Record<string, { x: number; y: number; L: number }> = {};
+  const clickPatch = async ({ x, y }: { x: number; y: number }) => {
+    const now = await canvasBox();
+    await page.mouse.click(now.x + x, now.y + y);
+  };
+  const want = { paper: (p: number) => p === 0, black: (p: number) => p === 100, gray: (p: number) => p >= 70 && p <= 90 };
+  for (let fy = 0.15; fy < 0.9 && Object.keys(found).length < 3; fy += 0.05) {
+    for (let x = box.x + 4; x < box.x + box.width - 4 && Object.keys(found).length < 3; x += 6) {
+      const y = box.y + fy * box.height;
+      await page.mouse.move(x, y);
+      const m = /^([\d.]+)% · zone \d+ · this copy L\* ([\d.]+)/.exec((await page.locator('#scanChartHover').textContent()) || '');
+      if (!m) continue;
+      for (const [name, test] of Object.entries(want)) {
+        if (!found[name] && test(Number(m[1]))) found[name] = { x: x - box.x, y: y - box.y, L: Number(m[2]) };
+      }
+    }
+  }
+  expect(Object.keys(found).sort()).toEqual(['black', 'gray', 'paper']);
+
+  // Until measuring is open, clicking the scan adds nothing.
+  await measure.click();
+  await clickPatch(found.black);
+  await measure.click();
+  await expect(page.locator('#scanChartFlareReadings li')).toHaveCount(0);
+
+  // An instrument that sees 1.5% less flare light and a slightly dimmer white than the scanner.
+  const yOf = (L: number) => (L > 8 ? ((L + 16) / 116) ** 3 : L / 903.3);
+  const lOf = (Y: number) => 116 * Math.cbrt(Y) - 16;
+  const instrumentL = (scanL: number) => lOf(0.97 * (yOf(scanL) - 0.015 * yOf(paperL)));
+  const order = ['paper', 'black', 'gray'];
+  for (const [i, name] of order.entries()) {
+    await clickPatch(found[name]);
+    await expect(page.locator('#scanChartFlareReadings li')).toHaveCount(i + 1);
+    await page.locator('#scanChartFlareReadings input').nth(i).fill(instrumentL(found[name].L).toFixed(2));
+  }
+  await expect(page.locator('#scanChartFlareFit')).toContainText('Flare 1.5%.');
+  await page.click('#scanChartFlareUse');
+  await expect(page.locator('#scanChartFlare')).toHaveValue('1.5');
+  await expect(page.locator('#scanChartSummary')).toContainText('Flare trim1.5% of paper');
+  await expect(page.locator('#scanChartFlareFit')).toContainText('In use.');
+  await expect(page.locator('#scanChartFlareUse')).toBeHidden();
+});
