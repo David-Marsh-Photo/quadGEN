@@ -8,7 +8,7 @@
 
 ## User-Facing Entry Point
 
-- Global Corrections → `Enter L* Values`.
+- Global Corrections → `Measure Chart` → **Enter L*** tab. The dialog's other tab, **Scan Chart**, reads a flatbed scan instead (`docs/features/scan-chart.md`); both share the footer buttons, which act on the open tab.
 - Lab Tech is shelved and does not expose a Manual L* command in the shipped UI.
 
 ## Core State and Helpers

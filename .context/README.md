@@ -32,6 +32,8 @@ Reference workflows for understanding the real-world processes quadGEN supports:
 | Document | Purpose |
 |----------|---------|
 | `docs/photogravure-multi-ink-calibration-workflow.md` | Multi-ink channel calibration for direct-to-plate photogravure |
+| `docs/studio-workflow.md` | What the studio uses: Print-Tool settings, plate size and margin, charts, scanner settings, file locations |
+| `docs/plans/scan-calibration.md` | Corrections from flatbed scans: findings, decisions, charts v1 and v2, plate results, open items |
 | `docs/plans/channel-builder.md` | Channel Builder feature spec — incremental multi-ink .quad construction |
 
 These explain the "why" behind quadGEN features—bell curves for secondary channels, ink limits, density ratios, and linearization.

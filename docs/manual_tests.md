@@ -17,12 +17,24 @@ Record the result in your test log. If either check fails, the regression guard 
 Goal: confirm the Manual L* modal restores the saved Patch % layout instead of reverting to the evenly spaced defaults.
 
 ### Manual Steps:
-1. Open the latest `index.html`, launch the Manual L* modal (Global Corrections → **Enter L* Values**), and increase the row count to 7. Adjust several Patch % values (e.g., `0`, `4`, `12`, `25`, `50`, `75`, `90`) and enter valid measured L* numbers in every row.
+1. Open the latest `index.html`, launch the Manual L* modal (Global Corrections → **Measure Chart**, **Enter L*** tab), and increase the row count to 7. Adjust several Patch % values (e.g., `0`, `4`, `12`, `25`, `50`, `75`, `90`) and enter valid measured L* numbers in every row.
 2. Click **Save as .txt** (or **Generate Correction**) to persist the entry, then close the modal.
 3. Re-open the Manual L* modal without clearing browser storage. The row count and Patch % values should match the layout from step 1—no rows should revert to the evenly spaced defaults.
 4. Note in your log whether the layout was restored. If it did not persist, capture the console output of `localStorage.getItem('quadgen.manualLstarLayout')` before continuing other tests.
 
 Reset: Clear browser storage (e.g., `localStorage.removeItem('quadgen.manualLstarLayout')`) if you need to restore the default five evenly spaced rows before the next run.
+
+## Scan Chart — Real Print and Scan
+Goal: confirm a real print and scan read and combine correctly (the automated specs use stored scans; `docs/features/scan-chart.md`).
+
+### Manual Steps:
+1. Global Corrections → **Measure Chart** → **Scan Chart** → **Download Chart**. The file is `quadGEN_scan_chart_40x6_v2_720dpi_RGB.tif`, 35.1 MB, 3.7 × 6.1 in at 720 dpi.
+2. Print it twice through QTR with No Color Management, and scan each print as **How to print and scan the chart** says.
+3. Load the `.quad` the prints were made with, then **Add Scans…** with both scans at once. Each should read with all ten marks circled green and every patch outlined; the list shows how far each print sits from the other.
+4. Click each scan, point at a few patches (the readout shows the reading and five other copies), and toggle **Show plate unevenness**.
+5. Add one scan a second time: it is noted as the same print scanned twice. Remove it with its × button; focus stays in the list.
+6. **Generate Correction**, then Undo: one step each. **Save as .txt** lists each step once per print.
+7. Set **Scanner flare** to your scanner's value (the studio's 11000XL: 1.7): the readings update and the value survives a reload.
 
 ## Global Correction Tab Layout
 Goal: ensure selecting the Global Correction tab in the right panel does not reflow the layout or expand the side panel beyond its saved width.

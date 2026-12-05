@@ -22,6 +22,7 @@ import { LIMITS_RETURNED_MESSAGE, clearSmartStateForMeasurement, dropPrintBlackS
 import { loadMeasurementOutsideEditMode } from './edit-mode.js';
 import { CORRECTION_METHODS } from '../core/correction-method.js';
 import { createDialogFocusController } from './dialog-focus.js';
+import { initializeScanChartPanel, getScanMeasurement, saveScanLabText, refreshScanChartView } from './scan-chart-panel.js';
 import {
   lstarToHex,
   formatPatchPercent,
@@ -40,6 +41,12 @@ let lstarInputCount = MIN_ROWS;
 let lastLstarValues = [];
 let storedPatchPercents = [];
 let dialogFocusController = null;
+let activeTab = 'manual';
+
+const TABS = {
+  manual: { tab: 'lstarTabManual', panel: 'lstarManualPanel' },
+  scan: { tab: 'lstarTabScan', panel: 'lstarScanPanel' }
+};
 
 const legacyLinearizationBridge = getLegacyLinearizationBridge();
 
@@ -181,10 +188,63 @@ function getDialogFocusController() {
   return dialogFocusController;
 }
 
+// Footer buttons act on the open tab.
+function refreshFooter() {
+  if (activeTab === 'scan') {
+    const ready = !!getScanMeasurement();
+    if (elements.generateFromLstar) elements.generateFromLstar.disabled = !ready;
+    if (elements.saveLstarTxt) elements.saveLstarTxt.disabled = !ready;
+    return;
+  }
+  if (elements.saveLstarTxt) elements.saveLstarTxt.disabled = false;
+  validateInputs();
+}
+
+function setActiveTab(tab, { focus = false } = {}) {
+  activeTab = TABS[tab] ? tab : 'manual';
+  Object.entries(TABS).forEach(([key, ids]) => {
+    const selected = key === activeTab;
+    const tabEl = document.getElementById(ids.tab);
+    const panelEl = document.getElementById(ids.panel);
+    if (tabEl) {
+      tabEl.setAttribute('aria-selected', String(selected));
+      tabEl.tabIndex = selected ? 0 : -1;
+      if (selected && focus) tabEl.focus();
+    }
+    if (panelEl) panelEl.classList.toggle('hidden', !selected);
+  });
+  const panel = document.getElementById('lstarModalPanel');
+  if (panel) {
+    panel.classList.toggle('max-w-3xl', activeTab !== 'scan');
+    panel.classList.toggle('max-w-6xl', activeTab === 'scan');
+  }
+  if (elements.saveLstarTxt) {
+    elements.saveLstarTxt.title = activeTab === 'scan'
+      ? 'Download the 40 step readings as a .txt file'
+      : 'Download entered Patch % and L* as a .txt file';
+  }
+  refreshFooter();
+  if (activeTab === 'scan') requestAnimationFrame(() => refreshScanChartView());
+}
+
+function handleTabKeydown(event) {
+  const order = Object.keys(TABS);
+  const index = order.indexOf(activeTab);
+  let next = null;
+  if (event.key === 'ArrowRight') next = order[(index + 1) % order.length];
+  else if (event.key === 'ArrowLeft') next = order[(index - 1 + order.length) % order.length];
+  else if (event.key === 'Home') next = order[0];
+  else if (event.key === 'End') next = order[order.length - 1];
+  if (!next) return;
+  event.preventDefault();
+  setActiveTab(next, { focus: true });
+}
+
 function showModal() {
   if (!elements.lstarModal) return;
   restoreLayoutFromStorage();
   updateRows();
+  setActiveTab(activeTab);
   if (elements.manualLstarDensityToggle) {
     const isDensity = isDensityNormalizationEnabled();
     elements.manualLstarDensityToggle.checked = isDensity;
@@ -382,12 +442,12 @@ function handleCountInput(event) {
   }
 }
 
-function applyManualLinearizationState(validation, normalizationMode, correctionData, normalized) {
+function applyManualLinearizationState(validation, normalizationMode, correctionData, normalized, { fromScan = false } = {}) {
   if (typeof window !== 'undefined' && typeof window.__quadSetGlobalBakedState === 'function') {
     window.__quadSetGlobalBakedState(null, { skipHistory: true });
   }
 
-  LinearizationState.setGlobalData(normalized, true, { source: 'manual' });
+  LinearizationState.setGlobalData(normalized, true, { source: fromScan ? 'scan' : 'manual' });
   updateAppState({ linearizationData: normalized, linearizationApplied: true });
   legacyLinearizationBridge.setGlobalState(normalized, true);
   syncLabSpotMarkerToggleAvailability();
@@ -438,7 +498,7 @@ function applyManualLinearizationState(validation, normalizationMode, correction
   });
 
   if (elements.globalLinearizationBtn) {
-    elements.globalLinearizationBtn.setAttribute('data-tooltip', `Loaded: Manual L* (${getBasePointCountLabel(correctionData)})`);
+    elements.globalLinearizationBtn.setAttribute('data-tooltip', `Loaded: ${fromScan ? correctionData.filename : 'Manual L*'} (${getBasePointCountLabel(correctionData)})`);
   }
   if (elements.globalLinearizationToggle) {
     elements.globalLinearizationToggle.disabled = false;
@@ -452,7 +512,7 @@ function applyManualLinearizationState(validation, normalizationMode, correction
     elements.globalLinearizationInfo.classList.remove('hidden');
   }
   if (elements.globalLinearizationFilename) {
-    elements.globalLinearizationFilename.textContent = 'Manual L* Entry';
+    elements.globalLinearizationFilename.textContent = fromScan ? correctionData.filename : 'Manual L* Entry';
   }
   if (elements.globalLinearizationDetails) {
     elements.globalLinearizationDetails.textContent = ` (${getBasePointCountLabel(correctionData)})`;
@@ -476,10 +536,12 @@ function applyManualLinearizationState(validation, normalizationMode, correction
     }
   }
 
-  const patchPercents = Array.isArray(validation.measuredPairs)
-    ? validation.measuredPairs.map((pair) => clampPatchPercent(pair.x)).filter((value) => value !== null)
-    : [];
-  persistLayout(validation.values.length, patchPercents);
+  if (!fromScan) {
+    const patchPercents = Array.isArray(validation.measuredPairs)
+      ? validation.measuredPairs.map((pair) => clampPatchPercent(pair.x)).filter((value) => value !== null)
+      : [];
+    persistLayout(validation.values.length, patchPercents);
+  }
   setLimitsEdited(false);
 
   hideModal();
@@ -487,22 +549,34 @@ function applyManualLinearizationState(validation, normalizationMode, correction
   const modeLabel = normalizationMode === LAB_NORMALIZATION_MODES.DENSITY
     ? 'CIE density (log)'
     : 'CIE L* (perceptual)';
-  showStatus(`Applied manual L* correction curve (${getBasePointCountLabel(correctionData)}) (${modeLabel}; noise-band fit with PCHIP interpolation)`);
+  showStatus(`Applied ${fromScan ? 'scan' : 'manual L*'} correction curve (${getBasePointCountLabel(correctionData)}) (${modeLabel}; noise-band fit with PCHIP interpolation)`);
   invokeLegacyHelper('postGlobalDeltaChatSummary');
+  if (fromScan) return;
 
   const inputs = elements.lstarInputs ? Array.from(elements.lstarInputs.querySelectorAll('.lstar-input')) : [];
   lastLstarValues = inputs.map(input => input.value);
   lstarInputCount = validation.values.length;
 }
 
-function applyManualLinearization(validation) {
+function applyManualLinearization(validation, { fromScan = false } = {}) {
   const normalizationMode = getLabNormalizationMode();
   const correctionData = parseManualLstarData(validation, { normalizationMode });
-  correctionData.filename = `Manual-L-${validation.values.length}pts`;
+  // Nothing changes, and no history step is recorded, unless the readings parsed.
+  if (!correctionData?.valid) {
+    showStatus(`Could not apply the ${fromScan ? 'scan' : 'L*'} readings: ${correctionData?.error || 'they could not be parsed'}`);
+    return;
+  }
+  if (fromScan) {
+    // 'LAB' in the format keeps it on the measurement path (isLabLinearizationData).
+    correctionData.format = 'Scan Chart (LAB)';
+    correctionData.filename = validation.filename;
+  } else {
+    correctionData.filename = `Manual-L-${validation.values.length}pts`;
+  }
   const normalized = normalizeLinearizationEntry(correctionData, DataSpace.SPACE.PRINTER);
-  getHistoryManager().recordSnapshotChange('Apply manual L* correction', () => {
+  getHistoryManager().recordSnapshotChange(fromScan ? 'Apply scan correction' : 'Apply manual L* correction', () => {
     const limitsEdited = !!getLoadedQuadData?.()?._limitsEdited;
-    loadMeasurementOutsideEditMode(() => applyManualLinearizationState(validation, normalizationMode, correctionData, normalized));
+    loadMeasurementOutsideEditMode(() => applyManualLinearizationState(validation, normalizationMode, correctionData, normalized, { fromScan }));
     if (limitsEdited) {
       showStatus(LIMITS_RETURNED_MESSAGE);
     }
@@ -510,6 +584,17 @@ function applyManualLinearization(validation) {
 }
 
 function handleGenerateClick() {
+  if (activeTab === 'scan') {
+    const measurement = getScanMeasurement();
+    if (!measurement) return;
+    try {
+      applyManualLinearization(measurement, { fromScan: true });
+    } catch (error) {
+      console.error('Error applying scan readings:', error);
+      showStatus(`Error applying scan readings: ${error.message}`);
+    }
+    return;
+  }
   const validation = validateInputs();
   if (!validation.valid) return;
   try {
@@ -521,6 +606,10 @@ function handleGenerateClick() {
 }
 
 function handleSaveClick() {
+  if (activeTab === 'scan') {
+    saveScanLabText();
+    return;
+  }
   const validation = validateInputs();
   if (!validation.valid) {
     if (elements.lstarValidation) {
@@ -599,6 +688,13 @@ function attachSharedHandlers() {
 
 export function initializeManualLstar() {
   attachSharedHandlers();
+  initializeScanChartPanel({ onResultChange: refreshFooter });
+  Object.entries(TABS).forEach(([key, ids]) => {
+    const tabEl = document.getElementById(ids.tab);
+    if (!tabEl) return;
+    tabEl.addEventListener('click', () => setActiveTab(key));
+    tabEl.addEventListener('keydown', handleTabKeydown);
+  });
   if (elements.generateFromLstar) {
     elements.generateFromLstar.disabled = true;
   }

@@ -387,7 +387,7 @@ function updateReferenceKDisplay() {
     } else {
         display.innerHTML = `
             <div class="p-3 bg-gray-50 border border-gray-200 rounded text-sm text-gray-600">
-                No reference K set. Enter ink limit and L* measurements above.
+                No reference K set. Enter the ink limit and L* measurements below.
             </div>
         `;
     }

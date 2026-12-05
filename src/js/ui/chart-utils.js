@@ -222,7 +222,8 @@ export function getChartColors() {
     text: (styles.getPropertyValue('--chart-text') || '#000000').trim(),
     helper: (styles.getPropertyValue('--chart-helper-border') || '#9ca3af').trim(),
     border: (styles.getPropertyValue('--border') || '#e5e7eb').trim(),
-    bg: (styles.getPropertyValue('--chart-bg') || 'transparent').trim()
+    bg: (styles.getPropertyValue('--chart-bg') || 'transparent').trim(),
+    surface: (styles.getPropertyValue('--bg-elevated') || '#ffffff').trim()
   };
 }
 

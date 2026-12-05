@@ -1069,6 +1069,7 @@ function isColorsEqual(c1, c2) {
            c1.axis === c2.axis &&
            c1.text === c2.text &&
            c1.bg === c2.bg &&
+           c1.surface === c2.surface &&
            c1.border === c2.border;
 }
 
@@ -1173,8 +1174,8 @@ export function updateInkChart() {
         
         const cCtx = staticLayerCache.ctx;
         
-        // Clear cache and set base background
-        cCtx.fillStyle = '#ffffff';
+        // Clear cache and set base background (the panel color, so dark mode stays dark)
+        cCtx.fillStyle = colors.surface || '#ffffff';
         cCtx.fillRect(0, 0, canvas.width, canvas.height);
 
         // Draw chart background area
@@ -1509,8 +1510,7 @@ function drawReferenceIntentCurve(ctx, geom, colors, channelName, endValue) {
 
         if (!showRef) return;
 
-        // Get channel color
-        const inkColor = INK_COLORS[channelName] || '#000000';
+        const inkColor = chartInkColor(channelName);
 
         // Build intent-based reference: y = Intent(t) scaled to current End
         const refValues = [];
@@ -2250,10 +2250,17 @@ function drawPeakMarker(ctx, geom, color, inputPercent, outputPercent) {
  * @param {Array<number>} curveValues - Curve values (0-65535)
  * @param {number} endValue - Channel end value
  */
+// Black inks would vanish on the dark chart, so there they take the chart text color.
+function chartInkColor(channelName) {
+    const ink = INK_COLORS[channelName] || '#000000';
+    const isBlackInk = ink === '#000000' || ink === '#111111';
+    if (!isBlackInk || document.documentElement.getAttribute('data-theme') !== 'dark') return ink;
+    return getChartColors().text || ink;
+}
+
 function drawChannelCurve(ctx, geom, colors, channelName, curveValues, endValue) {
     try {
-        // Get channel color from INK_COLORS
-        const channelColor = INK_COLORS[channelName] || '#000000';
+        const channelColor = chartInkColor(channelName);
 
         const isEditMode = typeof globalScope.isEditModeEnabled === 'function' && globalScope.isEditModeEnabled();
         const isSelectedChannel = isEditMode && globalScope.EDIT && globalScope.EDIT.selectedChannel === channelName;
@@ -2836,7 +2843,7 @@ export function setupChartCursorTooltip(geom) {
 
                                 // Draw cursor indicator circle on the overlay canvas
                                 if (overlayCtx) {
-                                    const inkColor = INK_COLORS[selCh] || '#000000';
+                                    const inkColor = chartInkColor(selCh);
                                     overlayCtx.save();
                                     overlayCtx.beginPath();
                                     overlayCtx.arc(Math.max(leftPadding, Math.min(leftPadding + chartWidth, drawX)), drawY, 8, 0, Math.PI * 2);

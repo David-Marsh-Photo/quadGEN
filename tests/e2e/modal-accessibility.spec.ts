@@ -131,7 +131,7 @@ test.describe('remaining dialog accessibility contracts', () => {
     const validation = page.locator('#lstarValidation');
 
     await openWithKeyboard(page, trigger, dialog);
-    await expectDialogFrame(page, dialog, closeButton, 'Manual Luminosity (L*) Entry');
+    await expectDialogFrame(page, dialog, closeButton, 'Measure Chart');
 
     await expect(validation).toContainText('All L* values must be set');
     await expectLiveRegion(validation);

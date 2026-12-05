@@ -335,6 +335,11 @@ textarea {
     [data-theme="dark"] #chatHistory,
     [data-theme="dark"] #helpContent { scrollbar-color: #4b5563 #111111; scrollbar-width: auto; }
 
+    /* Measure Chart dialog tabs */
+    .measure-tab { border-color: transparent; color: var(--muted); }
+    .measure-tab:hover { color: var(--text); }
+    .measure-tab[aria-selected="true"] { border-color: var(--text); color: var(--text); }
+
     /* Global color application (minimal override of Tailwind utility surfaces) */
     body { background-color: var(--bg); color: var(--text); }
     :root .bg-white { background-color: var(--bg-elevated) !important; }
@@ -359,9 +364,9 @@ textarea {
     .text-gray-500 { color: color-mix(in srgb, var(--muted) 80%, var(--bg)) !important; }
     .text-gray-400 { color: color-mix(in srgb, var(--muted) 65%, var(--bg)) !important; }
 
-    /* Options headings and labels retain primary-text contrast in dark mode. */
-    [data-theme="dark"] #optionsModal .text-gray-800,
-    [data-theme="dark"] #optionsModal .text-gray-900 { color: var(--text) !important; }
+    /* The darkest gray text (labels, slider values, tabs) takes primary text color in dark mode. */
+    [data-theme="dark"] .text-gray-800,
+    [data-theme="dark"] .text-gray-900 { color: var(--text) !important; }
     :root:not([data-theme="dark"]) #optionsModal .tooltip-trigger {
       color: var(--muted) !important;
       border-color: color-mix(in srgb, var(--muted) 65%, var(--bg)) !important;
@@ -448,6 +453,7 @@ textarea {
     #helpContent ul { list-style: disc; list-style-position: inside; }
     #helpContent ol { list-style: decimal; list-style-position: inside; }
     #helpContent li { margin: 0.125rem 0; }
+    #helpContent ul.help-options { list-style: none; margin-left: 0; }
     #helpContent dl { margin: 0.25rem 0 0.75rem 0; }
     #helpContent dt { font-weight: 700; margin-top: 0.75rem; color: var(--text); }
     #helpContent dd { margin: 0.15rem 0 0.5rem 0.75rem; color: var(--muted); }
@@ -881,8 +887,9 @@ textarea {
       display: none;
     }
 
-    /* Disabled state styling for Generate button */
-    #generateFromLstar:disabled {
+    /* Disabled state styling for the Measure Chart footer buttons */
+    #generateFromLstar:disabled,
+    #saveLstarTxt:disabled {
       background-color: #9ca3af; /* gray-400 */
       cursor: not-allowed;
       opacity: 0.7;
@@ -1115,8 +1122,7 @@ textarea {
     [data-theme="dark"] #editXYInput,
     [data-theme="dark"] #aiInput,
     [data-theme="dark"] #editMaxError,
-    [data-theme="dark"] #editMaxPoints,
-    [data-theme="dark"] #perChannelDeltaSelect {
+    [data-theme="dark"] #editMaxPoints {
       background-color: var(--console-input-bg) !important;
       color: var(--text) !important;
       border-color: var(--console-input-border) !important;
@@ -1133,8 +1139,7 @@ textarea {
     [data-theme="dark"] #editXYInput:focus,
     [data-theme="dark"] #aiInput:focus,
     [data-theme="dark"] #editMaxError:focus,
-    [data-theme="dark"] #editMaxPoints:focus,
-    [data-theme="dark"] #perChannelDeltaSelect:focus {
+    [data-theme="dark"] #editMaxPoints:focus {
       outline: 2px solid #737373;
       outline-offset: 0;
       box-shadow: none !important;

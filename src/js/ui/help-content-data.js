@@ -1880,7 +1880,7 @@ Scope: This license applies to this HTML file (quadgen.html) only.</div>
       <h2 id="overview">Overview</h2>
       <p>
         <strong>quadGEN</strong> is a free, browser-based tool for generating and refining <code>.quad</code> files used with QuadToneRIP.  
-        It supports LAB/LUT/ACV inputs, and an Edit Mode for precise, point-based curve edits.  
+        It supports LAB/LUT/ACV inputs, readings from a flatbed scan of its own chart, and an Edit Mode for precise, point-based curve edits.  
         Core editing and export features work fully offline. Lab Tech is currently shelved and is not included in this build.
       </p>
       <p>
@@ -1916,12 +1916,12 @@ Scope: This license applies to this HTML file (quadgen.html) only.</div>
 
       <hr />
 
-      <h2 id="quickstart">Quick Start (Beta 3.1.5)</h2>
+      <h2 id="quickstart">Quick Start</h2>
       <ol>
         <li><strong>Pick a printer layout</strong> and set conservative End limits (and any known density constants) before exporting anything.</li>
         <li><strong>Export a baseline linear ramp</strong> and stash it as your “v0” reference in QuadToneRIP’s <code>quad</code> folder.</li>
         <li><strong>Print a step wedge</strong> through QTR/Print-Tool with that baseline curve—disable color management entirely.</li>
-        <li><strong>Measure the wedge</strong>, save the LAB <code>.txt</code> (0–100% GRAY, L* in range), and archive it under <code>data/</code>.</li>
+        <li><strong>Measure the wedge</strong>, save the LAB <code>.txt</code> (0–100% GRAY, L* in range), and archive it under <code>data/</code>. With no measuring device, print quadGEN's scan chart instead and read it from a flatbed scan (Measure Chart → Scan Chart).</li>
         <li><strong>Load the measurement in quadGEN</strong>, confirm the normalization mode (perceptual L* by default; enable log-density for through-light workflows).</li>
         <li><strong>Review the global correction</strong> (chart, smoothing slider, auto-raise toasts, correction gain). Apply contrast intents only when required.</li>
         <li><strong>Optional Edit Mode touch-up</strong>: Recompute Smart key points from the plotted curve and adjust as needed; quadGEN auto-raises Ends when allowed.</li>
@@ -1936,7 +1936,8 @@ Scope: This license applies to this HTML file (quadgen.html) only.</div>
         <li>Quickly export linear ramps with any single ink channel or combination.</li>
         <li>Channel table includes a <strong>Density</strong> column with studio presets (K/MK = 1.00, C = 0.21, LK = 0.054). Enter a value to lock a channel; leave it blank or set to <code>0</code> and quadGEN will regenerate that density automatically on the next LAB solve.</li>
         <li>Per-channel ink locks prevent accidental ink limit changes and clamp Smart curve edits to the stored limit until unlocked.</li>
-        <li>Inputs: <code>.quad</code>, LAB <code>.txt</code>, LUT <code>.cube</code>, <code>.acv</code>, Manual L*.</li>
+        <li>Inputs: <code>.quad</code>, LAB <code>.txt</code>, LUT <code>.cube</code>, <code>.acv</code>, Manual L*, flatbed scans of the quadGEN scan chart.</li>
+        <li><strong>Scan Chart</strong> (Global Correction → Measure Chart): download quadGEN's 40-step chart, print it, and build the correction from a flatbed scan with no measuring device. Every step is printed six times across the chart, so unevenness across a plate or print is fitted out. Scans of several prints made with the same <code>.quad</code> are combined, and a print that does not match the others is flagged.</li>
         <li>Apply intent remaps directly to a loaded <code>.quad</code> via “Apply to Loaded Curve”.</li>
         <li>⚙️ Options panel centralizes app-wide preferences (e.g., log-density normalization) without cluttering workflow panels.</li>
         <li>Correction overlay toggle draws a dashed red global target plus the purple linear baseline for identity checks. The light-blocking overlay shows a solid purple curve (with dashed reference when a comparison <code>.quad</code> is loaded), and the cumulative ink-load overlay sums every enabled channel with dashed/solid segments that flip to red once totals clear your warning threshold.</li>
@@ -1988,6 +1989,7 @@ Scope: This license applies to this HTML file (quadgen.html) only.</div>
         <li><strong>ACV parsing:</strong> Photoshop <code>.acv</code> files now load directly from the file picker. The old <code>TypeError: t.includes is not a function</code> error is resolved—no manual text conversion is required.</li>
         <li><strong>Corrections:</strong> Upward curve = more ink (darker); downward = less ink (lighter). Example: raise mids if midtones are too light.</li>
         <li><strong>Full reset:</strong> Use your browser’s refresh/reload button to return quadGEN to a clean state.</li>
+        <li><strong>Print far darker than expected, or open bite on a plate (macOS):</strong> when QuadToneRIP cannot read a curve file it prints a plain ramp with no ink limits and gives no warning. A <code>.quad</code> copied from a cloud folder or a download can be readable only by your own account, and the print system cannot open it. Make the file readable by everyone (in Terminal, <code>chmod a+r</code> followed by the file) before running QTR's installer. The printing system's log shows “cannot open curve file … Permission denied” when this happens.</li>
       </ul>
 
       <hr />
@@ -2039,10 +2041,10 @@ export function getHelpGlossaryHTML(){
       <p>A concise, alphabetized reference to key terms used in quadGEN, QuadToneRIP, and related workflows.</p>
       <dl>
         <dt>Auto black limit</dt>
-        <dd>Temporarily disabled while the rolloff detector is re-tuned. Previously applied a localized soft toe at the black end to preserve shadow separation.</dd>
+        <dd>Global Correction option, off by default. When a correction flattens the curve near 0% ink, quadGEN eases it in with a soft toe so the first steps stay separate. See Endpoint rolloff.</dd>
 
         <dt>Auto white limit</dt>
-        <dd>Temporarily disabled while the rolloff detector is re-tuned. Previously applied a localized soft shoulder at the white end to preserve highlight separation.</dd>
+        <dd>Global Correction option, off by default. When a correction pushes the curve into its ink limit before 100% input, quadGEN eases it in with a soft shoulder so the last steps stay separate (on a digital negative, the ink limit prints as paper white). See Endpoint rolloff.</dd>
 
         <dt>Baked</dt>
         <dd>Indicates that a correction (global LUT, LAB table, or Smart curve) has been permanently folded into the current baseline curve. Baked data no longer re-applies on redraw; it updates ink-limit fields, exports, and history so further edits start from the corrected curve.</dd>
@@ -2055,6 +2057,9 @@ export function getHelpGlossaryHTML(){
 
         <dt>Bell curve (ink channel)</dt>
         <dd>A channel profile that starts near 0 %, rises to a mid-curve apex, then tapers back toward 0 %. quadGEN highlights these highlight-heavy channels with a 🔔 badge in the channel table and exposes the detection via <code>window.getChannelShapeMeta()</code>.</dd>
+
+        <dt>Between prints</dt>
+        <dd>Scan Chart summary row: how much prints of the same <code>.quad</code> differ, as the standard deviation of their step readings in L*. Prints and plates commonly differ by 1–2 L*. The prints are passed to the correction as repeated readings, so it averages them and follows the readings less closely where they disagree.</dd>
 
         <dt>Bell Width Scale</dt>
         <dd>The Edit Curve panel card that widens or tightens the left and/or right slopes of a bell-classified channel without moving its apex. It exposes left/right percent inputs, ± nudges (Shift for ±5 %), a Reset button, and a link toggle so you can keep both sides tied together or adjust them independently; metadata lives under <code>getChannelShapeMeta().bellWidthScale</code>.</dd>
@@ -2200,8 +2205,17 @@ export function getHelpGlossaryHTML(){
         <dt>Patch</dt>
         <dd>Individual tonal step within a step wedge or calibration target. Each patch represents a specific input percentage (e.g., 0%, 10%, 20%) and is measured separately to build the correction curve. A typical 21-step target contains 21 patches at 5% intervals.</dd>
 
+        <dt>Plate unevenness</dt>
+        <dd>A print or plate printing lighter in one area than another. The quadGEN scan chart prints every step six times in different places, so Scan Chart fits a smooth position effect across the chart and removes it from each step. The summary's Plate row gives how much was fitted out, and Show plate unevenness colors each patch by it.</dd>
+
         <dt>Printer space</dt>
         <dd>Coordinate system where 0 represents white (no ink) and 100 represents maximum ink (black), matching how printers actually operate. Point (0,0) = white input produces no ink output (white); point (100,100) = black input produces maximum ink output (black). This is quadGEN's native coordinate system for all internal processing, curve display, and .quad file generation. Input data from image space sources (ACV, LUT, custom intents) is automatically transformed to printer space.</dd>
+
+        <dt>Scan chart</dt>
+        <dd>quadGEN's printable calibration chart (Measure Chart → Scan Chart → Download Chart): 40 steps from 0 to 100% input, closer together near paper white and black, each printed six times in scattered places, with ten ring marks that let quadGEN find the chart in a flatbed scan at any size or rotation. It is an uncompressed RGB TIFF, 3.7 × 6.1 in at 720 dpi. Print it with no color management through the <code>.quad</code> you are correcting, then add the scan in the Scan Chart tab.</dd>
+
+        <dt>Scanner flare</dt>
+        <dd>Stray light inside a flatbed scanner that makes dark patches read lighter than they printed. The Scanner flare field in Scan Chart removes it as a percent of paper white and is remembered in the browser. Leave it at 0 unless you have compared your scanner with instrument readings; the Epson Expression 11000XL measured about 1.5–1.7%.</dd>
 
         <dt>Snapshot pair</dt>
         <dd>Undo entry created from a “Before:”/“After:” capture. quadGEN automatically rewinds to the matching “Before:” snapshot, then stores both states together so redo replays the pair in the correct order.</dd>
@@ -2213,10 +2227,10 @@ export function getHelpGlossaryHTML(){
         <dd>Adaptive curve model in quadGEN defined by editable key points and monotonic interpolation. Smart curves allow precise local edits while preserving smoothness and avoiding overshoot, enabling efficient linearization and correction workflows.</dd>
 
         <dt>Step wedge</dt>
-        <dd>Test pattern with evenly spaced tonal steps from white to black, printed to measure printer response. Typically contains 10-25 patches at regular intervals (e.g., 0%, 10%, 20%...100%). After printing through QuadToneRIP, the wedge is measured with a colorimeter or spectrophotometer to generate LAB data for linearization in quadGEN. Often used interchangeably with "target."</dd>
+        <dd>Test pattern with evenly spaced tonal steps from white to black, printed to measure printer response. Typically contains 10-25 patches at regular intervals (e.g., 0%, 10%, 20%...100%). After printing through QuadToneRIP, the wedge is measured with a colorimeter or spectrophotometer, or (for the quadGEN scan chart) scanned on a flatbed, to generate LAB data for linearization in quadGEN. Often used interchangeably with "target."</dd>
 
         <dt>Target (21/25-step etc)</dt>
-        <dd>Printable step-wedge target used for iterative calibration. Measure the print (e.g., with Color Muse 2 or Nix Spectro L), import LAB <code>.txt</code>, refine, and reprint. Often used interchangeably with "step wedge."</dd>
+        <dd>Printable step-wedge target used for iterative calibration. Measure the print (e.g., with Color Muse 2 or Nix Spectro L), import LAB <code>.txt</code>, refine, and reprint. Often used interchangeably with "step wedge." quadGEN's own scan chart is read from a flatbed scan instead (see Scan chart).</dd>
 
         <dt>Tone curve</dt>
         <dd>Graph showing the relationship between input tonal values and output tonal values, controlling how light and dark areas are reproduced. In quadGEN, tone curves are displayed in printer space (X = input %, Y = output ink %) and can be linear (no change) or shaped for specific contrast intents.</dd>
@@ -2288,7 +2302,7 @@ export function getHelpWorkflowHTML(){
       <ul>
         <li><a href="https://www.quadtonerip.com/" target="_blank" rel="noopener">QuadToneRIP</a> installed; know where your printer’s “quad” folder is.</li>
         <li>Ability to print a step wedge/target via QTR (Print-Tool on macOS recommended).</li>
-        <li>Optional (but recommended): <a href="https://amzn.to/45R8rof" target="_blank" rel="noopener">Color Muse 2</a> or <a href="https://amzn.to/4msSLOv" target="_blank" rel="noopener">Nix Spectro L</a> to capture LAB L*.</li>
+        <li>A way to read the print: a <a href="https://amzn.to/45R8rof" target="_blank" rel="noopener">Color Muse 2</a> or <a href="https://amzn.to/4msSLOv" target="_blank" rel="noopener">Nix Spectro L</a> to measure L*, or a flatbed scanner for quadGEN's scan chart.</li>
       </ul>
       <h3>1) Choose Printer</h3>
       <ul>
@@ -2306,7 +2320,7 @@ export function getHelpWorkflowHTML(){
         <li>Once you’ve identified an ink limit, create a new .quad file with that limit and proceed to calibration.</li>
       </ul>
       <h3>4) Print a Calibration Target</h3>
-      <ul>
+      <ul class="help-options">
         <li>
           <p><strong>Option A — LAB workflow</strong></p>
           <ul>
@@ -2321,9 +2335,17 @@ export function getHelpWorkflowHTML(){
             <li>Print the EDN target via QTR/Print‑Tool with color management OFF, using the <code>.quad</code> from step 2/3.</li>
           </ul>
         </li>
+        <li>
+          <p><strong>Option C — Scan workflow (no measuring device)</strong></p>
+          <ul>
+            <li>In Global Correction, click <strong>Measure Chart</strong>, open the <strong>Scan Chart</strong> tab and click <strong>Download Chart</strong>.</li>
+            <li>Print the chart at 100% through QTR/Print‑Tool with No Color Management, using the <code>.quad</code> from step 2/3. Do not open and re-save it in an image editor first.</li>
+            <li>Prints, and plates, of the same <code>.quad</code> differ by a little. Printing the chart two or three times gives a steadier correction.</li>
+          </ul>
+        </li>
       </ul>
       <h3>5) Calibration: Measure the Print</h3>
-      <ul>
+      <ul class="help-options">
         <li>
           <p><strong>Option A — LAB workflow</strong></p>
           <ol>
@@ -2340,13 +2362,23 @@ export function getHelpWorkflowHTML(){
             <li>Download the EDN-generated <code>.acv</code> or <code>.cube</code> file.</li>
           </ol>
         </li>
+        <li>
+          <p><strong>Option C — Scan workflow</strong></p>
+          <ol>
+            <li><strong>Scan each print</strong> once it is dry and flat: flatbed, reflective color, 300 dpi (150 is enough), every automatic adjustment off, the scanner's color profile embedded. Save as PNG or JPEG and do not crop, straighten or re-save it. Any rotation is fine; include all ten ring marks.</li>
+            <li><strong>Add the scans</strong>: Measure Chart → Scan Chart → <strong>Add Scans…</strong>, or drop the files on the dialog. Add one scan per print, all made with the same <code>.quad</code>.</li>
+            <li><strong>Check each scan</strong>: click it in the list. The ring marks should be circled green and every patch outlined; the summary gives paper and black L* and how unevenly the chart printed (fitted out). Point at a patch to see its reading and its five other copies.</li>
+            <li><strong>Check the prints together</strong>: the list shows how far each print sits from the others. A print far from the rest is flagged; remove it if it was a bad print. Two scans noted as the same print are one print scanned twice, so remove one.</li>
+            <li><strong>Apply or save</strong>: click “Generate Correction” to apply the combined readings, or “Save as .txt” to keep them as LAB data.</li>
+          </ol>
+        </li>
       </ul>
       <h3>6) Load Data into quadGEN</h3>
-      <ul>
+      <ul class="help-options">
         <li>
           <p><strong>Option A — LAB workflow</strong></p>
           <ol>
-            <li><strong>Load LAB (.txt)</strong>: If not already applied from the Manual L* Entry window, use the Load Data File in the Global Corrections panel to load your saved measurements.</li>
+            <li><strong>Load LAB (.txt)</strong>: If not already applied from the Measure Chart dialog, use the Load Data File in the Global Corrections panel to load your saved measurements. The same applies to readings saved from Scan Chart (Option C).</li>
             <li><strong>Interpretation</strong>: Y = output ink % vs X = input %; Y = X is “no correction”. Too dark at X → dip below diagonal; too light at X → rise above.</li>
             <li><strong>Edit Mode tip</strong>: If Edit Mode is already ON, quadGEN now reseeds Smart key points from the measurement as soon as the file loads so the plotted curve updates immediately.</li>
           </ol>
@@ -2387,8 +2419,9 @@ export function getHelpWorkflowHTML(){
       </ul>
       <h3>9) Iterate Until Linear (optional)</h3>
       <ul>
-        <li>Repeat from step 5 until corrections become negligible.</li>
-        <li>There will be some noise in the measurements for both workflows. Expect diminishing returns on linearization.</li>
+        <li>Print the chart again with the new <code>.quad</code> and repeat from step 5 until corrections become negligible.</li>
+        <li>There will be some noise in the measurements for every workflow. Expect diminishing returns on linearization.</li>
+        <li>Prints and plates of the same <code>.quad</code> can differ by 1–2 L*. A correction built from one print follows that print's quirks, so combine several prints before building the next curve: add all their scans in Scan Chart, or put repeated readings in one LAB <code>.txt</code>. Steps where the prints disagree are smoothed more.</li>
       </ul>
       <h3>10) Choose a Contrast Intent (optional)</h3>
       <ul>

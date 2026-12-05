@@ -6,19 +6,22 @@ This changelog follows a concise, user-facing format. Engineering details live i
 
 ## [Unreleased]
 ### Added
-- _Nothing yet._
+- **Scan Chart** (Global Correction → Measure Chart): read a flatbed scan of the quadGEN scan chart instead of measuring patches with an instrument. The scan is shown with every chart mark and sampled patch outlined; point at a patch to see its reading, or show how unevenly the plate printed. Each of the 40 steps is averaged from six copies spread over the chart, with the plate's unevenness fitted out, and a scan that is not the chart, or whose copies disagree, is refused with the reason. Add scans of several prints made with the same .quad and they are combined, each print counted once: the list shows how far each print sits from the others and flags one that is far off or a print scanned twice, and the correction smooths more where the prints disagree. Generate Correction and Save as .txt work as they do for typed L* values. An optional scanner flare setting is remembered in the browser. Download Chart saves the chart to print (an uncompressed RGB TIFF, 3.7 × 6.1 in at 720 dpi), and the tab explains how to print and scan it.
 
 ### Changed
-- _Nothing yet._
+- The Global Correction panel's **Enter L* Values** button is now **Measure Chart**, with tabs for typed L* values and scans.
 
 ### Fixed
-- _Nothing yet._
+- Dark mode: the chart is dark again, so its axis labels can be read (it had been white since 4.3.5), K and MK curves are drawn light so they show on it, the LAB smoothing, Plot smoothing and Correction gain labels are readable, and dialogs dim the page behind them instead of hiding it.
+- Smart point numbers no longer pile on top of each other where points are close together: a number that would cover another goes below its point, and one with no room is left out (its marker stays).
+- An empty “Channel change” menu no longer shows under a loaded correction.
+- Readings that cannot be read in Measure Chart are refused with the reason, and no longer change the curve or add an Undo step.
 
 ### Removed
 - _Nothing yet._
 
 ### Docs
-- _Nothing yet._
+- Help: the Workflow covers printing and scanning the scan chart; the ReadMe adds scanning and the QuadToneRIP curve-permission problem; the Glossary adds Scan chart, Scanner flare, Plate unevenness and Between prints, and its Auto white/black limit entries now describe what they do (they had said the options were disabled).
 
 ## [5.4.0] — 2026-11-30
 ### Added

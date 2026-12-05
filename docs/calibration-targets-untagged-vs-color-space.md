@@ -17,7 +17,8 @@ This note explains why most calibration wedges/targets are untagged (no embedded
 1. **Target file**
    - Build a neutral wedge (e.g., 0, 5, 10, …, 100%) as untagged grayscale or neutral RGB (R=G=B), no embedded ICC profile.
 2. **Print path**
-   - Print with “No Color Management” (Photoshop: Printer manages color + driver CMS off; OS print pipeline off; or QTR’s tools). The goal: raw numbers → device.
+   - Print with Print-Tool set to “No Color Management” (see below). The goal: raw numbers → device.
+   - Avoid Photoshop for targets. It dropped its own No Color Management option, and it can convert gray to RGB in ways that change the values. Never open and re-save a target.
 3. **Measure**
    - Measure L* (CIE L*) for each patch.
 4. **Enter in quadGEN (Manual L*)**
@@ -26,6 +27,24 @@ This note explains why most calibration wedges/targets are untagged (no embedded
    - Target L*: desired output tone (usually a smooth ramp 100→0 or your house curve).
 5. **Generate**
    - Generate the correction, export .quad, and print a verification wedge using the same no‑CMS pipeline.
+
+## Print-Tool on macOS (what the studio uses)
+
+Checked 2026-12-01 against QTR's own sources. With **No Color Management**, it does not matter whether the target is grayscale or RGB, 8- or 16-bit, tagged or untagged.
+
+| Source | What it says |
+|---|---|
+| [Roy Harrington (QTR author), 2018](https://groups.io/g/QuadToneRIP/topic/creating_an_icc_profile_with/38419481?page=2) | “A correct target and no-cm doesn't look at the tagging (nor gray vs RGB) anyway. Print-Tool with No CM will handle it all just fine.” (Mac only) |
+| [Roy Harrington, 2021](https://groups.io/g/QuadToneRIP/topic/help_creating_and_using/81955927) | “If you print from print-tool using nocm it will handle either RGB or gray without any trouble - so I'd just leave it as is.” |
+| [Roy Harrington, 2021](https://groups.io/g/QuadToneRIP/topic/80005357) | “Using untagged targets is standard practice for printing with No Color Management.” |
+| [Print-Tool User Guide 2.0 (2016)](https://www.quadtonerip.com/Print-Tool%20User%20Guide%20-%202.0.0.pdf), section D and Example 3 | Prints a grayscale patch target with No Color Management; no print profile is applied and driver color management is off. Bit depth “Auto is recommended.” |
+| [Product page](https://www.quadtonerip.com/html/QTRprinttool.html) | Accepts jpg, tif, psd, png, gif; 8- or 16-bit; RGB or grayscale |
+
+Settings for a target: **No Color Management**, bit depth **Auto**, scaling **Actual Size** (check the size shown matches the target), same QTR printer, settings and `.quad` every time.
+
+It matters only under **Print-Tool Managed**: an untagged file is then assumed to be sRGB (Generic Gray Gamma 2.2 for gray), so the tones change.
+
+The guide describes version 2.0 and the posts are from 2018–2021; QTR's download page offered 2.4.0 when checked. groups.io pages need a real browser to read.
 
 ## Can I Use a Color Space?
 - **Only in a fully locked, controlled workflow**: You would have to fix the source/destination profiles, intent, BPC, driver settings, and always print with the exact same pipeline. Any change invalidates the mapping.

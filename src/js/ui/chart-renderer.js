@@ -296,6 +296,58 @@ export function renderChartFrame(ctx, geom, displayMax) {
  * @param {string} inkColor - Channel ink color
  * @param {Object} options - Rendering options
  */
+/**
+ * Ordinal labels for Smart key points. The selected label goes first; each other label sits
+ * above its point, or below it when that space is taken, and is left out only when both are.
+ */
+function drawKeyPointLabels(ctx, geom, queue, displayMax, inkColor, defaultFont) {
+    const minY = geom.padding + 8;
+    const bottomPadding = geom.bottomPadding || geom.padding;
+    const maxY = geom.height - bottomPadding - 2;
+    const lowClamp = displayMax * 0.05;
+    const highClamp = displayMax - lowClamp;
+
+    // Ordinal label colors: the exact channel ink color for the chip, black or white text by YIQ
+    let r = 0, g = 0, b = 0;
+    const m = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})/i.exec(String(inkColor));
+    if (m) { r = parseInt(m[1], 16); g = parseInt(m[2], 16); b = parseInt(m[3], 16); }
+    const labelTextColor = (r * 299 + g * 587 + b * 114) / 1000 >= 140 ? '#000000' : '#FFFFFF';
+
+    const placed = [];
+    const overlaps = (box) => placed.some((p) => box.x < p.x + p.w && p.x < box.x + box.w && box.y < p.y + p.h && p.y < box.y + box.h);
+    const ordered = [...queue].sort((a, c) => (c.isSelected - a.isSelected) || (a.i - c.i));
+
+    ordered.forEach(({ i, x, y, hy, chartPercent, isSelected }) => {
+        let labelX = x;
+        if (chartPercent <= lowClamp) labelX += 8;
+        if (chartPercent >= highClamp) labelX -= 8;
+        const num = String(i + 1);
+        const labelFontSize = isSelected ? 34 : 18; // the selected label is larger
+        ctx.font = `bold ${labelFontSize}px system-ui`;
+        const bgPadX = isSelected ? 9 : 7;
+        const bgW = Math.ceil(ctx.measureText(num).width) + bgPadX * 2;
+        const bgH = Math.round(labelFontSize * 1.22);
+        const boxAt = (labelY) => {
+            const clamped = Math.max(minY, Math.min(maxY, labelY));
+            return { labelY: clamped, x: Math.round(labelX - bgW / 2) + 0.5, y: Math.round(clamped - bgH + 1) + 0.5, w: bgW, h: bgH };
+        };
+        const above = boxAt(y - hy - 3);
+        const below = boxAt(y + hy + 3 + bgH);
+        const box = isSelected || !overlaps(above) ? above : (!overlaps(below) ? below : null);
+        if (!box) return;
+        placed.push(box);
+
+        ctx.fillStyle = inkColor;
+        ctx.fillRect(box.x, box.y, box.w, box.h);
+        ctx.strokeStyle = 'rgba(0,0,0,0.2)';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(box.x + 0.5, box.y + 0.5, box.w - 1, box.h - 1);
+        ctx.fillStyle = labelTextColor;
+        ctx.fillText(num, Math.round(labelX) + 0.5, Math.round(box.labelY) + 0.5);
+    });
+    ctx.font = defaultFont;
+}
+
 export function drawSmartKeyPointOverlays(ctx, geom, colors, channelName, keyPoints, curveValues, maxValue, selectedOrdinal, inkColor, options = {}) {
     const {
         drawMarkers = true,
@@ -318,6 +370,7 @@ export function drawSmartKeyPointOverlays(ctx, geom, colors, channelName, keyPoi
 
         const displayMax = normalizeDisplayMax(geom);
         const debugPoints = [];
+        const labelQueue = [];
 
         keyPoints.forEach((pt, i) => {
             const xNorm = Math.max(0, Math.min(1, (pt.input || 0) / 100));
@@ -377,53 +430,10 @@ export function drawSmartKeyPointOverlays(ctx, geom, colors, channelName, keyPoi
                 ctx.strokeRect(bx, by, boxSize, boxSize);
             }
 
-            if (!showLabels) return;
-
-            // Label positioning
-            let labelX = x;
-            let labelY = y - hy - 3;
-            const lowClamp = displayMax * 0.05;
-            const highClamp = displayMax - lowClamp;
-            if (chartPercent <= lowClamp) labelX += 8;
-            if (chartPercent >= highClamp) labelX -= 8;
-            const minY = geom.padding + 8;
-            const bottomPadding = geom.bottomPadding || geom.padding;
-            const maxY = geom.height - bottomPadding - 2;
-            if (labelY < minY) labelY = minY;
-            if (labelY > maxY) labelY = maxY;
-
-            const num = String(i + 1);
-            // Enlarge and bold the selected label number
-            const labelFontSize = isSelected ? 34 : 18;
-            ctx.font = `bold ${labelFontSize}px system-ui`;
-            const metrics = ctx.measureText(num);
-            const bgPadX = isSelected ? 9 : 7;
-            const bgW = Math.ceil(metrics.width) + bgPadX * 2;
-            const bgH = Math.round(labelFontSize * 1.22);
-            const bgX = Math.round(labelX - bgW / 2) + 0.5;
-            const bgY = Math.round(labelY - bgH + 1) + 0.5;
-
-            // Ordinal label colors: use the exact channel ink color for the chip
-            // Compute text color (black/white) using YIQ for readability
-            let r = 0, g = 0, b = 0;
-            try {
-                const m = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})/i.exec(String(inkColor));
-                if (m) { r = parseInt(m[1], 16); g = parseInt(m[2], 16); b = parseInt(m[3], 16); }
-            } catch (err) {}
-            const yiq = (r * 299 + g * 587 + b * 114) / 1000;
-            const labelTextColor = yiq >= 140 ? '#000000' : '#FFFFFF';
-
-            ctx.fillStyle = inkColor;
-            ctx.fillRect(bgX, bgY, bgW, bgH);
-            ctx.strokeStyle = 'rgba(0,0,0,0.2)';
-            ctx.lineWidth = 1;
-            ctx.strokeRect(bgX + 0.5, bgY + 0.5, bgW - 1, bgH - 1);
-            ctx.fillStyle = labelTextColor;
-            ctx.fillText(num, Math.round(labelX) + 0.5, Math.round(labelY) + 0.5);
-
-            // Reset font to default for next iterations
-            ctx.font = defaultFont;
+            if (showLabels) labelQueue.push({ i, x, y, hy, chartPercent, isSelected });
         });
+
+        if (showLabels) drawKeyPointLabels(ctx, geom, labelQueue, displayMax, inkColor, defaultFont);
         ctx.restore();
 
         setSmartOverlayDebug({

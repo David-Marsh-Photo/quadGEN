@@ -93,8 +93,9 @@ function expectLightTheme(layout: LayoutSnapshot) {
 function expectDarkTheme(layout: LayoutSnapshot) {
   expect(layout.bodyBackground).toBe('rgb(10, 10, 10)');
   expect(layout.rightBackground).toBe('rgb(23, 23, 23)');
-  expect(layout.channelBackdrop).toBe('rgb(23, 23, 23)');
-  expect(layout.optionsBackdrop).toBe('rgb(23, 23, 23)');
+  // Dialogs dim the page in both themes.
+  expect(layout.channelBackdrop).toMatch(/(?:\/|,)\s*0\.5\)$/);
+  expect(layout.optionsBackdrop).toMatch(/(?:\/|,)\s*0\.3\)$/);
 }
 
 test.describe('Page load smoke check', () => {

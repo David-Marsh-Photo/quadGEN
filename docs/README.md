@@ -19,7 +19,7 @@ This directory holds the reference material that ships with the modular quadGEN 
 - `features/` – feature briefs documenting expected behaviour, data flow, and test coverage for:
   - `global-scale.md`, `auto-limit-rolloff.md`, `edit-mode.md`, `revert-controls.md`
   - `contrast-intents.md`, `correction-vs-intent.md`, `apply-intent-to-quad.md`
-  - `lab-ingestion.md`, `manual-lstar.md`, `per-channel-measurements.md`
+  - `lab-ingestion.md`, `manual-lstar.md`, `scan-chart.md`, `per-channel-measurements.md`
   - `channel-builder.md`, `smart-curve-engine.md`, `history-manager.md`, `global-correction-loaders.md`
 
 Some feature briefs retain Lab Tech command contracts as dormant implementation
@@ -40,6 +40,8 @@ reference; the assistant itself is currently shelved and is not shipped.
 
 ## Testing & Tooling
 - `playwright_external_runner.md` – how to drive the MCP-adjacent Playwright harness.
-- `calibration-targets-untagged-vs-color-space.md` – test target handling notes when ICC metadata is absent.
+- `calibration-targets-untagged-vs-color-space.md` – why targets are untagged, and the Print-Tool settings for printing them (with sources).
+- `studio-workflow.md` – what the studio actually uses: printing, plates, charts, and scanning.
+- `plans/scan-calibration.md` – corrections from flatbed scans: findings, decisions, charts v1 and v2, plate results, and what is open.
 
 If you add new documentation, update this index so the team can surface it from a single place.

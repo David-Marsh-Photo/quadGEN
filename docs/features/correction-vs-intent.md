@@ -9,7 +9,7 @@
 - **Intent** = interpretation: once tuned, presets or custom targets reshape tone response for creative goals without re-ingesting measurements.
 
 ## User-Facing Entry Points
-- Corrections: Global Corrections panel (`Load Data File`, `Enter L* Values`), per-channel measurement toggles, Smart recompute.
+- Corrections: Global Corrections panel (`Load Data File`, `Measure Chart`), per-channel measurement toggles, Smart recompute.
 - Intents: `Intent` dropdown, Intent modal, `apply_intent_to_loaded_quad` button when measurement data is absent.
 
 ## Practical Workflow Guidance
