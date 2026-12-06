@@ -10,7 +10,7 @@
 
 ## Core State & Helpers
 - Intent system module: `src/js/ui/intent-system.js` (button enable/disable, status messages).
-- Intent math: `src/js/core/intent-math.js` (target evaluators).
+- Intent math: `src/js/core/config.js` (intent presets) and `src/js/math/interpolation.js` (`filmicSoftShoulder`).
 - Curve regeneration: `src/js/core/processing-pipeline.js` (re-sampling `.quad` with new target).
 - History integration: `history.recordIntentApply`.
 

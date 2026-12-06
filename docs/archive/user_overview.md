@@ -19,6 +19,6 @@ quadGEN mirrors a darkroom workflow. You adjust tone ramps, watch the chart resp
 
 ## Learn More
 - The in-app Help dialog links to the ReadMe, Glossary, Workflow tips, and version history.
-- Need deeper guidance? See [`docs/quadgen_user_guide.md`](./quadgen_user_guide.md) for a step-by-step walkthrough, or explore the developer docs under [`docs/dev/`](./dev/) if you’re extending the tool.
+- Need deeper guidance? See [`docs/quadgen_user_guide.md`](../quadgen_user_guide.md) for a step-by-step walkthrough, or explore the developer docs under [`docs/dev/`](../dev/) if you’re extending the tool.
 
 quadGEN is designed to make curve editing approachable while preserving the control advanced printers expect. Dive in, try a few edits, and let the app keep your calibration workflow organized.

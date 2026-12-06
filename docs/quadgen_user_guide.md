@@ -236,7 +236,6 @@ EDN `.acv` files and LUTs can seed corrections or intents once a baseline is est
 - `docs/features/contrast-intents.md` — intent math, presets, and customization workflow.
 - `docs/features/correction-vs-intent.md` — quick reference explaining tuning vs. creative interpretation.
 - `docs/File_Specs/` — format specs for `.quad`, `.acv`, `.cube`, and LAB `.txt` files.
-- `docs/POPS_vs_quadGEN_report.md` — comparative analysis vs the POPS profiler.
 
 ## 15. Maintaining the Guide
 - Update this document when quadGEN adds new user-facing controls or workflows.

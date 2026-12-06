@@ -91,8 +91,10 @@ Comprehensive light/dark mode via `theme-manager.js`:
 ## Documentation Locations
 
 - `CHANGELOG.md` - User-facing release notes
-- `docs/` - Reference documentation
-- `docs/features/` - Feature-specific specs
+- `src/js/ui/help-content-data.js` - In-app Help (ReadMe, Glossary, Workflow, Version History): the user-facing documentation. Keep Glossary entries in alphabetical order and in the existing style
+- `docs/README.md` - Linked index of every reference document; add new documents to it
+- `docs/features/` - Feature-specific specs; `docs/File_Specs/` - file format specs
+- `docs/archive/` - Documents kept for history that are no longer current
 - `docs/architecture-map.md` - Module dependencies (regenerate with `node scripts/docs/export-architecture-map.js`)
 
 ## Changelog Workflow

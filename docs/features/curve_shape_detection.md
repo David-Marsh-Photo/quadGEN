@@ -34,7 +34,7 @@ Detect whether each loaded channel curve behaves like a bell curve (low → apex
    - Ensure metadata follows history snapshots (undo/redo), leveraging existing `ControlPoints.persist()` behavior so shape tags revert correctly.
 
 6. **UI surfacing**  
-   - In the channel table component (likely `src/js/ui/channel-table.js` or adjacent), render a subtle badge/tooltip per channel: e.g., “Bell curve (apex 29 % input)” or “Monotonic rise”.  
+   - In the channel table, render a subtle badge/tooltip per channel: e.g., “Bell curve (apex 29 % input)” or “Monotonic rise”.  
    - Gate rendering behind metadata availability and theme tokens; keep DOM weight minimal to avoid layout jank.
 
 7. **Public API exposure**  
@@ -42,7 +42,7 @@ Detect whether each loaded channel curve behaves like a bell curve (low → apex
    - Consider adding a lightweight `window.getChannelShapeMeta()` helper for Playwright diagnostics.
 
 8. **Automated tests & fixtures**  
-   - **Unit**: Create `tests/unit/curve-shape-detector.spec.js` with synthetic arrays covering bell, monotonic, flat, noisy, and invalid inputs.  
+   - **Unit**: Create `tests/data/curve-shape-detector.spec.js` with synthetic arrays covering bell, monotonic, flat, noisy, and invalid inputs.  
    - **Integration**: Write a Playwright spec (`tests/e2e/bell-shape.kclk.spec.ts`) that loads `KCLK.quad`, waits for the app ready signal, asserts `channelShapeMeta.C/LK === 'bell'`, `K === 'monotonic'`, and captures a screenshot of the badges (per regression requirements).  
    - Ensure tests fail on baseline (no detector) to satisfy “capture regression first”, then rerun after implementation and store the screenshot under `test-screenshots/`.
 

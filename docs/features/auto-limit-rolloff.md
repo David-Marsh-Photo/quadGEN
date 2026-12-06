@@ -51,6 +51,5 @@
 - Update metadata tags and history entries when settings change.
 
 ## References
-- POPS parity analysis: `docs/pops_profiler_formulas/` (CSV dumps) and `docs/POPS_vs_quadGEN_formula_map.md`.
 - Print linearization math: `docs/print_linearization_guide.md`.
 - Detection/smoothing helpers: `buildInkInterpolatorFromMeasurements` in `src/js/data/linearization-utils.js`.

@@ -1,6 +1,6 @@
 # quadGEN AI Integration
 
-Shelved Lab Tech contracts, the active network-free editing facade, and documentation policy.
+Shelved Lab Tech contracts and the active network-free editing facade. Load only when working on `src/js/ai/` or `createQuadGenActions()`.
 
 ## Current Status — Shelved (2026-07-16)
 
@@ -9,13 +9,6 @@ Shelved Lab Tech contracts, the active network-free editing facade, and document
 - `createQuadGenActions()` remains active as a network-free programmatic editing facade used by core and compatibility callers.
 - Assistant source and tests remain in the repository as dormant implementation reference.
 - Cloudflare production and preview Worker URLs are disabled. Any revival requires a fresh product decision plus security, authentication, provider, and deployment review.
-
-## Documentation Policy
-
-- **Help popup**: Centralized tabs (ReadMe, Glossary, Version History) in `src/js/ui/help-content-data.js`
-- **Glossary**: Keep entries alphabetically ordered, preserve formatting style
-- **Reference docs**: `/docs` directory, file format specs in `docs/File_Specs/`
-- **Architecture map**: `docs/architecture-map.md` (regenerate with `node scripts/docs/export-architecture-map.js`)
 
 ## Dormant Lab Tech Function Catalog
 

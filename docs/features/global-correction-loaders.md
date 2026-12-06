@@ -59,7 +59,6 @@
 - Manual matrix: load each format, verify overlays, Smart seeding, and Undo behavior.
 - Playwright: `tests/e2e/correction-import-atomicity.spec.ts` verifies rejected
   global and per-channel imports preserve the active correction and history.
-- Scripts: `scripts/compare_quad_versions.py` validates parsing accuracy (internal tooling).
 
 ## Debugging Aids
 - `DEBUG_LOGS` outputs parser context, sample counts, and overlay metadata.

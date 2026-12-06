@@ -150,8 +150,6 @@ function testParseLogic() {
 - Use `apply1DLUT(arr, dataObject, ...)` not `apply1DLUT(arr, dataObject.samples, ...)`
 - Check console for `🔍 apply1DLUT DEBUG:` messages to verify object structure
 - Confirm `sourceSpace` metadata reads `'printer'` before passing samples to curve generation; call `DataSpace.convertSamples` when in doubt.
-- Run `node tests/dataspace.spec.js` to exercise `DataSpace`/`normalizeLinearizationEntry` and ensure legacy data stays in printer space.
-- Run `node tests/make256_helpers.spec.js` to verify the factored `make256` helpers gate per-channel/global corrections and auto endpoint rolloff as expected.
 
 ### Version History Integration
 

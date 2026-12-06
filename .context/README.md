@@ -11,8 +11,8 @@ Load modules based on your task:
 | **General coding** | `guardrails.md` + `core.md` |
 | **Data pipeline work** | `core.md` + `data-pipeline.md` |
 | **Testing & debugging** | `core.md` + `testing.md` + `guardrails.md` |
-| **AI integration** | `core.md` + `ai-integration.md` |
-| **Curve editing** | `core.md` + `data-pipeline.md` + `ai-integration.md` |
+| **Curve editing** | `core.md` + `data-pipeline.md` |
+| **Dormant assistant code** (`src/js/ai/`, `createQuadGenActions()`) | `core.md` + `ai-integration.md` |
 
 ## Module Index
 
@@ -22,7 +22,7 @@ Load modules based on your task:
 | `guardrails.md` | Safety rules, working codebase policy, debugging strategy |
 | `data-pipeline.md` | PCHIP, LAB lifecycle, linearization, Smart Curves, keypoints |
 | `testing.md` | Playwright patterns, smoke tests, E2E, visual diagnosis |
-| `ai-integration.md` | Lab Tech functions, tool contracts, documentation policy |
+| `ai-integration.md` | Shelved Lab Tech contracts and the network-free editing facade; not loaded by default |
 | `agent_logging.md` | When/how to log agent work, log template, documentation updates |
 
 ## Domain Knowledge
@@ -31,16 +31,15 @@ Reference workflows for understanding the real-world processes quadGEN supports:
 
 | Document | Purpose |
 |----------|---------|
-| `docs/photogravure-multi-ink-calibration-workflow.md` | Multi-ink channel calibration for direct-to-plate photogravure |
-| `docs/studio-workflow.md` | What the studio uses: Print-Tool settings, plate size and margin, charts, scanner settings, file locations |
+| `docs/studio-workflow.md` | What the studio uses: Print-Tool settings, the plate process, charts, scanner settings, file locations |
 | `docs/plans/scan-calibration.md` | Corrections from flatbed scans: findings, decisions, charts v1 and v2, plate results, open items |
-| `docs/plans/channel-builder.md` | Channel Builder feature spec — incremental multi-ink .quad construction |
+| `docs/features/channel-builder.md` | Channel Builder: incremental multi-ink .quad construction |
 
-These explain the "why" behind quadGEN features—bell curves for secondary channels, ink limits, density ratios, and linearization.
+Every other reference document is listed in `docs/README.md`.
 
 ## Reference Documentation
 
-For comprehensive codebase analysis (architecture deep-dives, tech debt audit, conventions):
+Codebase analysis from January–July 2026 (architecture, tech debt, conventions). Some file paths in it are out of date; check against the code before relying on it:
 
 | Document | Purpose |
 |----------|---------|

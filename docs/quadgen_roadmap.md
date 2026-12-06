@@ -30,7 +30,7 @@ This replaces the original roadmap proposal to introduce a build step.
 - Relevant fixture-backed parity checks protect calibration behavior when
   production paths change.
 - The completed
-  [complexity-remediation roadmap](plans/complexity-remediation-roadmap.md)
+  [complexity-remediation roadmap](archive/complexity-remediation-roadmap.md)
   records the test-baseline, gate, canonical-path, and workspace-hygiene work.
 
 This replaces the original roadmap proposal to introduce an automated test

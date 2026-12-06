@@ -11,7 +11,7 @@
 
 ## Core State & Helpers
 - State module: `src/js/ui/intent-system.js` (dropdown initialization, enable/disable rules).
-- Data helpers: `src/js/core/intent-math.js` (gamma/filmic evaluators), `src/js/core/state.js` (persistence of custom prefs), `src/js/ai/ai-actions.js` (assistant integration).
+- Data helpers: `src/js/core/config.js` (intent presets) and `src/js/math/interpolation.js` (`filmicSoftShoulder`), `src/js/core/state.js` (persistence of custom prefs), `src/js/ai/ai-actions.js` (assistant integration).
 - Local storage keys: `contrastIntentCustomPrefsV1` (sliders/paste text), `contrastIntentLastCustomId` (session-level recall).
 
 ## Expected Behavior
@@ -52,6 +52,6 @@
 - Enable `DEBUG_LOGS` to trace preset initialization, dropdown guards, and modal apply events.
 
 ## References
-- Math utilities: `src/js/core/intent-math.js`.
+- Math utilities: `src/js/math/interpolation.js`.
 - UI wiring: `src/js/ui/intent-system.js`, `src/js/ui/help-content-data.js` (release notes).
 - Assistant commands: `src/js/ai/ai-actions.js`, `src/js/ai/ai-functions.js`.
