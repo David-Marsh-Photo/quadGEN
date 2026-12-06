@@ -19,6 +19,7 @@ This changelog follows a concise, user-facing format. Engineering details live i
 
 ### Docs
 - Help: the log-density toggle is in the Global Correction panel; the Glossary and ReadMe had placed it in Options and the Manual L* window.
+- Help: the Workflow's scan steps now cover scanner flare, including measuring it on a step wedge or gray scale beside the print, and the ReadMe's Scan Chart entry mentions it.
 
 ## [6.1.0] — 2026-12-05
 ### Added
