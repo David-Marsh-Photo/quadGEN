@@ -12,7 +12,9 @@ export const VERSION_HISTORY = {
       CHANGED: [],
       FIXED: [],
       REMOVED: [],
-      DOCS: []
+      DOCS: [
+        'Help: links to the two video tutorials, Getting started and Going further, in the Help window\'s header, at the top of the ReadMe and at the top of the Detailed Workflow.'
+      ]
     },
     aboutDialog: []
   },
@@ -1976,6 +1978,15 @@ export function generateAboutDialogVersionHistory(versionHistory, releaseChannel
 export function getHelpReadmeHTML(){
   return `
     <section class="prose prose-gray max-w-none p-6 bg-white rounded-2xl shadow">
+      <h2 id="videos">Video tutorials</h2>
+      <ul>
+        <li><a href="https://youtu.be/BSKp7Q78qkQ" target="_blank" rel="noopener"><strong>Getting started</strong></a> (3:25): make a starting curve, print quadGEN's scan chart, scan the print and get a corrected curve, with no measuring device.</li>
+        <li><a href="https://youtu.be/R9Bigm9wsRs" target="_blank" rel="noopener"><strong>Going further</strong></a> (6:13): readings from an instrument, several prints, scanner flare, shaping the correction, contrast intents, Edit Mode, and round-by-round refinement.</li>
+      </ul>
+      <p>There is no narration: the steps are in the subtitles (CC), which YouTube can translate (Settings → Subtitles → Auto-translate).</p>
+
+      <hr />
+
       <div style="display: flex; justify-content: center;">
         <div style="font-size: 10px; font-family: ui-monospace, SFMono-Regular, 'SF Mono', Consolas, 'Liberation Mono', Menlo, monospace; white-space: normal; line-height: 1.2; text-align: left; width: 100%;">MIT License
 
@@ -2421,6 +2432,7 @@ export function getHelpWorkflowHTML(){
   return `
     <section class="prose prose-gray max-w-none p-6 bg-white rounded-2xl shadow">
       <h2>quadGEN Workflow</h2>
+      <p>To see it done first, watch <a href="https://youtu.be/BSKp7Q78qkQ" target="_blank" rel="noopener">Getting started</a> (the scan workflow, 3:25) and <a href="https://youtu.be/R9Bigm9wsRs" target="_blank" rel="noopener">Going further</a> (instruments, several prints, flare, intents and Edit Mode, 6:13).</p>
       <h3>Purpose</h3>
       <ul>
         <li>Provide a concise, repeatable workflow to build and refine <code>.quad</code> curves for QuadToneRIP (QTR).</li>

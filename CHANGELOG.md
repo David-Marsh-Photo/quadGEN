@@ -18,7 +18,7 @@ This changelog follows a concise, user-facing format. Engineering details live i
 - _Nothing yet._
 
 ### Docs
-- _Nothing yet._
+- Help: links to the two video tutorials, Getting started and Going further, in the Help window's header, at the top of the ReadMe and at the top of the Detailed Workflow.
 
 ## [6.3.0] — 2026-12-06
 ### Added
