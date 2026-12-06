@@ -582,13 +582,14 @@ Scope: This license applies to this HTML file (quadgen.html) only.
         <button class="px-3 py-2 text-sm bg-slate-600 hover:bg-slate-700 text-white rounded font-bold" id="scanChartOpenBtn" type="button">Add Scans…</button>
         <input accept="image/png,image/jpeg" class="hidden" id="scanChartFile" multiple type="file"/>
         <button class="px-3 py-2 text-sm bg-gray-100 hover:bg-gray-200 text-gray-800 rounded font-bold" id="scanChartDownloadBtn" title="Download the quadGEN scan chart: an uncompressed RGB TIFF, 720 dpi, 3.7 × 6.1 in" type="button">Download Chart</button>
+        <button class="px-3 py-2 text-sm bg-gray-100 hover:bg-gray-200 text-gray-800 rounded font-bold" id="scanChartDownloadInvertedBtn" title="Download the chart already inverted, for a digital negative: print it on film as it is" type="button">Download Inverted Chart</button>
         <span class="text-xs text-gray-600">Flatbed scans of quadGEN scan charts printed by any process (inkjet, plate or digital negative): PNG or JPEG, 150 dpi or more, any way round. One scan per print; prints made with the same .quad are combined. You can also drop them below.</span>
       </div>
       <details class="text-xs text-gray-700 mb-3" id="scanChartHowTo">
         <summary class="cursor-pointer font-medium">How to print and scan the chart</summary>
         <ol class="list-decimal pl-5 mt-2 space-y-1">
-          <li><strong>Print</strong> the downloaded chart at 100% size (3.7 × 6.1 in) through QuadToneRIP with the <code>.quad</code> you are correcting, with no color management (Print-Tool: No Color Management). Do not open and re-save it in an image editor first, except to invert it for a digital negative.</li>
-          <li><strong>Digital negatives</strong> (platinum/palladium, cyanotype, kallitype and other contact-printing processes): invert the chart in your editor as you would an image, without resizing it or converting its colors, print it on film and contact-print it the way you print your images. Scan the finished print, not the film.</li>
+          <li><strong>Print</strong> the downloaded chart at 100% size (3.7 × 6.1 in) through QuadToneRIP with the <code>.quad</code> you are correcting, with no color management (Print-Tool: No Color Management). Do not open and re-save it in an image editor first.</li>
+          <li><strong>Digital negatives</strong> (platinum/palladium, cyanotype, kallitype and other contact-printing processes): click <strong>Download Inverted Chart</strong>, print it on film as it is and contact-print it the way you print your images. If your printing setup inverts images for you, print the normal chart instead. Scan the finished print, not the film.</li>
           <li><strong>Let the print dry</strong> fully and keep it flat.</li>
           <li><strong>Scan</strong> it on a flatbed in reflective color mode at 300 dpi (150 is enough), with every automatic adjustment off: no auto exposure, sharpening, descreening or dust removal. Keep the scanner's color profile embedded rather than converting the colors. Include all ten ring marks.</li>
           <li><strong>Save</strong> as PNG (16-bit is fine) or high-quality JPEG. Do not crop, straighten or re-save the scan; any rotation or mirroring is fine.</li>

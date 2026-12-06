@@ -83,14 +83,18 @@ export function getChartCells(chart = SCAN_CHART) {
 
 /** File name of the chart to print. */
 export const SCAN_CHART_FILENAME = 'quadGEN_scan_chart_40x6_v2_720dpi_RGB.tif';
+/** File name of the inverted chart, for digital negatives printed on film as they are. */
+export const SCAN_CHART_INVERTED_FILENAME = 'quadGEN_scan_chart_40x6_v2_720dpi_RGB_inverted.tif';
 
 /**
  * The chart as the file to print: an uncompressed 8-bit RGB TIFF (R = G = B) at 720 dpi
  * with no color profile, in one strip. Byte-identical to the chart v2 TIFF the studio
  * printed its plates from.
+ * @param {{invert?: boolean}} [options] invert: every value v becomes 255 − v, the chart as a
+ *   digital negative's film needs it; contact-printed, the print looks like the chart
  * @returns {Uint8Array}
  */
-export function encodeScanChartTiff(chart = SCAN_CHART) {
+export function encodeScanChartTiff(chart = SCAN_CHART, { invert = false } = {}) {
   const gray = renderScanChart({}, chart);
   const { width: W, height: H, dpi } = chart;
   const SHORT = 3;
@@ -135,9 +139,10 @@ export function encodeScanChartTiff(chart = SCAN_CHART) {
   view.setUint32(yResAt, dpi, true);
   view.setUint32(yResAt + 4, 1, true);
   for (let i = 0, o = dataAt; i < gray.length; i += 1, o += 3) {
-    out[o] = gray[i];
-    out[o + 1] = gray[i];
-    out[o + 2] = gray[i];
+    const v = invert ? 255 - gray[i] : gray[i];
+    out[o] = v;
+    out[o + 1] = v;
+    out[o + 2] = v;
   }
   return out;
 }

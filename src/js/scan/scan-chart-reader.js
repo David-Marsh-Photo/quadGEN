@@ -494,6 +494,28 @@ function fitSteps(L, cells, { gapZones = [] } = {}) {
   };
 }
 
+const REVERSED_REASON = 'This scan is reversed: light rings on a dark ground. If it is the film, scan the finished print instead. '
+  + 'If it is a print, its film was made from the chart without inverting it, or inverted twice: for a digital negative, '
+  + 'print the inverted chart (Download Inverted Chart) as it is.';
+
+/** Fit the chart's marks to candidates of the most common sizes. @returns {{count: number, T: number[][] | null}} */
+function matchMarks(candidates, marksIn) {
+  const sizes = candidates.map((c) => c.size).sort((a, b) => a - b);
+  const clusters = [];
+  for (const s of sizes) {
+    const last = clusters[clusters.length - 1];
+    if (last && s / last[0] < 1.2) last.push(s);
+    else clusters.push([s]);
+  }
+  clusters.sort((a, b) => b.length - a.length);
+  let fit = { count: 0, T: null };
+  for (const cl of clusters.slice(0, 3)) {
+    fit = fitMarks(candidates, median(cl) / MARK_DIAMETER_IN, marksIn);
+    if (fit.T) break;
+  }
+  return fit;
+}
+
 function trimFlare(values, flarePercent, paperY) {
   if (!(flarePercent > 0)) return values;
   return values.map((L) => lstarFromY(Math.max(yFromLstar(L) - (flarePercent / 100) * paperY, 1e-5)));
@@ -513,20 +535,13 @@ export function readScanChart(image, { flarePercent = 0 } = {}) {
   const candidates = findMarkCandidates(Y, width, height);
   const base = { ok: false, candidates, marks: [], patches: [], steps: [], warnings: [] };
 
-  const sizes = candidates.map((c) => c.size).sort((a, b) => a - b);
-  const clusters = [];
-  for (const s of sizes) {
-    const last = clusters[clusters.length - 1];
-    if (last && s / last[0] < 1.2) last.push(s);
-    else clusters.push([s]);
-  }
-  clusters.sort((a, b) => b.length - a.length);
-  let fit = { count: 0, T: null };
-  for (const cl of clusters.slice(0, 3)) {
-    fit = fitMarks(candidates, median(cl) / MARK_DIAMETER_IN, marksIn);
-    if (fit.T) break;
-  }
+  const fit = matchMarks(candidates, marksIn);
   if (!fit.T) {
+    // Light rings on a dark ground: the film itself, or a print from a film that was not inverted.
+    const reversed = Y.map((v) => 1 - v);
+    if (matchMarks(findMarkCandidates(reversed, width, height), marksIn).T) {
+      return { ...base, reversed: true, reason: REVERSED_REASON };
+    }
     const found = fit.count > 0 ? `Only ${fit.count} of the chart's 10 marks could be matched, and 4 are needed.` : 'No chart marks were found.';
     return { ...base, reason: `${found} Check that the whole quadGEN scan chart is in the scan.` };
   }

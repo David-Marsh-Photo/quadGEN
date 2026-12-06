@@ -42,6 +42,16 @@ test('Scan Chart reads a plate scan into the same correction as its saved readin
   const chartPath = testInfo.outputPath('chart.tif');
   await chart.saveAs(chartPath);
   expect(readFileSync(chartPath).length).toBe(35101056);
+  // The inverted chart, for digital negatives: the same file with every value v as 255 - v.
+  const invertedDownload = page.waitForEvent('download');
+  await page.click('#scanChartDownloadInvertedBtn');
+  const inverted = await invertedDownload;
+  expect(inverted.suggestedFilename()).toBe('quadGEN_scan_chart_40x6_v2_720dpi_RGB_inverted.tif');
+  const invertedPath = testInfo.outputPath('chart-inverted.tif');
+  await inverted.saveAs(invertedPath);
+  const [plain, flipped] = [readFileSync(chartPath), readFileSync(invertedPath)];
+  expect(flipped.length).toBe(plain.length);
+  expect(flipped[plain.length - 1]).toBe(255 - plain[plain.length - 1]);
 
   // An image that is not the chart is refused and nothing can be applied.
   await page.setInputFiles('#scanChartFile', notAChartPath);

@@ -16,6 +16,33 @@ export const VERSION_HISTORY = {
     },
     aboutDialog: []
   },
+  '6.3.0': {
+    date: '2026-12-06',
+    title: 'Inverted chart for digital negatives',
+    sections: {
+      ADDED: [
+        'Scan Chart: Download Inverted Chart saves the chart already inverted, for a digital negative printed on film as it is, so the chart no longer has to be inverted in an image editor.'
+      ],
+      CHANGED: [
+        'Scan Chart: a reversed scan (light rings on a dark ground: the film itself, or a print from a film that was not inverted) is refused with that reason and how to fix it, instead of "No chart marks were found".'
+      ],
+      FIXED: [],
+      REMOVED: [],
+      DOCS: [
+        'Help: the Workflow, the ReadMe\'s Scan Chart entry and the Glossary\'s Scan chart entry cover the inverted chart and reversed scans.'
+      ]
+    },
+    aboutDialog: [
+      {
+        label: 'Download Inverted Chart',
+        desc: 'For a digital negative, download the chart already inverted and print it on film as it is (Measure Chart → Scan Chart).'
+      },
+      {
+        label: 'Reversed scans recognized',
+        desc: 'A scan of the film, or of a print from a film that was not inverted, is refused with what went wrong and how to fix it.'
+      }
+    ]
+  },
   '6.2.0': {
     date: '2026-12-06',
     title: 'Scanner flare from a step wedge or gray scale',
@@ -81,7 +108,7 @@ export const VERSION_HISTORY = {
     title: 'Scan Chart: corrections from a flatbed scan',
     sections: {
       ADDED: [
-        'Scan Chart (Global Correction → Measure Chart): read a flatbed scan of the quadGEN scan chart instead of measuring patches with an instrument. The scan is shown with every chart mark and sampled patch outlined; point at a patch to see its reading, or show how unevenly the plate printed. Each of the 40 steps is averaged from six copies spread over the chart, with the plate\'s unevenness fitted out, and a scan that is not the chart, or whose copies disagree, is refused with the reason. Add scans of several prints made with the same .quad and they are combined, each print counted once: the list shows how far each print sits from the others and flags one that is far off or a print scanned twice, and the correction smooths more where the prints disagree. Generate Correction and Save as .txt work as they do for typed L* values. An optional scanner flare setting is remembered in the browser. Download Chart saves the chart to print (an uncompressed RGB TIFF, 3.7 × 6.1 in at 720 dpi), and the tab explains how to print and scan it.'
+        'Scan Chart (Global Correction → Measure Chart): read a flatbed scan of the quadGEN scan chart instead of measuring patches with an instrument. The scan is shown with every chart mark and sampled patch outlined; point at a patch to see its reading, or show how unevenly the plate printed. Each of the 40 steps is averaged from six copies spread over the chart, with the plate\'s unevenness fitted out, and a scan that is not the chart, or whose copies disagree, is refused with the reason. Add scans of several prints made with the same .quad and they are combined, each print counted once: the list shows how far each print sits from the others and flags one that is far off or a print scanned twice, and the correction smooths more where the prints disagree. Generate Correction and Save as .txt work as they do for typed L* values. An optional scanner flare setting is remembered in the browser. Download Chart saves the chart to print (an uncompressed RGB TIFF, 3.7 × 6.1 in at 720 dpi), Download Inverted Chart saves it inverted for a digital negative, and the tab explains how to print and scan it. A scan of the film, or of a print from a film that was not inverted, is recognized as reversed and refused with how to fix it.'
       ],
       CHANGED: [
         'The Global Correction panel\'s Enter L* Values button is now Measure Chart, with tabs for typed L* values and scans.'
@@ -2312,7 +2339,7 @@ export function getHelpGlossaryHTML(){
         <dd>Coordinate system where 0 represents white (no ink) and 100 represents maximum ink (black), matching how printers actually operate. Point (0,0) = white input produces no ink output (white); point (100,100) = black input produces maximum ink output (black). This is quadGEN's native coordinate system for all internal processing, curve display, and .quad file generation. Input data from image space sources (ACV, LUT, custom intents) is automatically transformed to printer space.</dd>
 
         <dt>Scan chart</dt>
-        <dd>quadGEN's printable calibration chart (Measure Chart → Scan Chart → Download Chart): 40 steps from 0 to 100% input, closer together near paper white and black, each printed six times in scattered places, with ten ring marks that let quadGEN find the chart in a flatbed scan at any size or rotation. It is an uncompressed RGB TIFF, 3.7 × 6.1 in at 720 dpi. Print it with no color management through the <code>.quad</code> you are correcting, then add the scan in the Scan Chart tab.</dd>
+        <dd>quadGEN's printable calibration chart (Measure Chart → Scan Chart → Download Chart): 40 steps from 0 to 100% input, closer together near paper white and black, each printed six times in scattered places, with ten ring marks that let quadGEN find the chart in a flatbed scan at any size or rotation. It is an uncompressed RGB TIFF, 3.7 × 6.1 in at 720 dpi; Download Inverted Chart gives it already inverted, to print on film for a digital negative. Print it with no color management through the <code>.quad</code> you are correcting, then add the scan in the Scan Chart tab.</dd>
 
         <dt>Scanner flare</dt>
         <dd>Stray light inside a flatbed scanner that makes dark patches read lighter than they printed. The Scanner flare field in Scan Chart (under Advanced) removes it as a percent of paper white and is remembered in the browser. Leave it at 0 unless you know your scanner's value. With an instrument you can measure it: open Measure flare with an instrument, click 3 to 5 patches you have read (the paper step, the darkest step and a few dark grays) and type each reading; quadGEN works out the flare and offers to use it. If your instrument cannot fit inside the chart's 6.8 mm patches, lay a step wedge or gray scale with larger steps beside the print, scan both together and click its steps instead. A wedge printed through your process on the same paper works best; a gray scale's published values can stand in for an instrument. The Epson Expression 11000XL measured about 1.5–1.7%.</dd>
@@ -2439,8 +2466,8 @@ export function getHelpWorkflowHTML(){
           <p><strong>Option C — Scan workflow (no measuring device)</strong></p>
           <ul>
             <li>In Global Correction, click <strong>Measure Chart</strong>, open the <strong>Scan Chart</strong> tab and click <strong>Download Chart</strong>.</li>
-            <li>Print the chart at 100% through QTR/Print‑Tool with No Color Management, using the <code>.quad</code> from step 2/3. Do not open and re-save it in an image editor first, except to invert it for a digital negative.</li>
-            <li>Digital negatives (Pt/Pd, cyanotype, kallitype and other contact-printing processes): invert the chart as you would an image, without resizing it or converting its colors, print it on film and contact-print it as usual. Scan the finished print, not the film.</li>
+            <li>Print the chart at 100% through QTR/Print‑Tool with No Color Management, using the <code>.quad</code> from step 2/3. Do not open and re-save it in an image editor first.</li>
+            <li>Digital negatives (Pt/Pd, cyanotype, kallitype and other contact-printing processes): click <strong>Download Inverted Chart</strong> instead, print it on film as it is and contact-print it as usual. If your printing setup inverts images for you, print the normal chart. Scan the finished print, not the film: a scan of the film, or of a print from a film that was not inverted, is reversed (light rings on a dark ground), and quadGEN says so.</li>
             <li>Prints, and plates, of the same <code>.quad</code> differ by a little. Printing the chart two or three times gives a steadier correction.</li>
           </ul>
         </li>

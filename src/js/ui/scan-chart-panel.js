@@ -5,7 +5,7 @@
 import { readScanChart, readSpot, rgbaToLuminance } from '../scan/scan-chart-reader.js';
 import { combineScanReadings, SUSPECT_RMS_LSTAR } from '../scan/scan-chart-combine.js';
 import { fitScannerFlare } from '../scan/scan-flare-fit.js';
-import { SCAN_CHART, SCAN_CHART_FILENAME, encodeScanChartTiff } from '../scan/scan-chart.js';
+import { SCAN_CHART, SCAN_CHART_FILENAME, SCAN_CHART_INVERTED_FILENAME, encodeScanChartTiff } from '../scan/scan-chart.js';
 import { downloadFile } from '../files/file-operations.js';
 
 const FLARE_STORAGE_KEY = 'quadgen.scanFlarePercent';
@@ -757,8 +757,8 @@ export function saveScanLabText() {
 }
 
 /** Download the chart to print. */
-export function downloadScanChart() {
-  downloadFile(encodeScanChartTiff(), SCAN_CHART_FILENAME, 'image/tiff');
+export function downloadScanChart({ invert = false } = {}) {
+  downloadFile(encodeScanChartTiff(SCAN_CHART, { invert }), invert ? SCAN_CHART_INVERTED_FILENAME : SCAN_CHART_FILENAME, 'image/tiff');
 }
 
 /** Redraw after the tab becomes visible (the canvas has no size while hidden). */
@@ -771,6 +771,7 @@ export function initializeScanChartPanel({ onResultChange } = {}) {
   Object.assign(el, {
     open: $('scanChartOpenBtn'),
     download: $('scanChartDownloadBtn'),
+    downloadInverted: $('scanChartDownloadInvertedBtn'),
     file: $('scanChartFile'),
     status: $('scanChartStatus'),
     list: $('scanChartList'),
@@ -794,7 +795,8 @@ export function initializeScanChartPanel({ onResultChange } = {}) {
   el.flare.value = String(loadFlare());
 
   el.open.addEventListener('click', () => el.file.click());
-  el.download?.addEventListener('click', downloadScanChart);
+  el.download?.addEventListener('click', () => downloadScanChart());
+  el.downloadInverted?.addEventListener('click', () => downloadScanChart({ invert: true }));
   el.file.addEventListener('change', () => {
     const files = Array.from(el.file.files || []);
     el.file.value = '';

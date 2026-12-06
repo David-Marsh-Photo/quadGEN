@@ -26,7 +26,7 @@ function rng(seed) {
  */
 function simulateScan({
   dpi = 100, angleDeg = 3, mirror = false, shrink = [0.992, 0.986], plate = { x: 1.5, y2: -1 },
-  gapZones = [], gapLighten = 0, chart = SCAN_CHART, coverMarks = [], specks = 0, crop = null
+  gapZones = [], gapLighten = 0, chart = SCAN_CHART, coverMarks = [], specks = 0, crop = null, invert = false
 } = {}) {
   const raster = renderScanChart({ gapZones }, chart);
   const { width: CW, height: CH, dpi: CD, cell, border } = chart;
@@ -61,7 +61,9 @@ function simulateScan({
         const yi = (py * a[0] - px * a[1]) / det;
         const cx = Math.floor(xi * CD);
         const cy = Math.floor(yi * CD);
-        const code = cx >= 0 && cy >= 0 && cx < CW && cy < CH ? raster[cy * CW + cx] : 255;
+        const drawn = cx >= 0 && cy >= 0 && cx < CW && cy < CH ? raster[cy * CW + cx] : 255;
+        // invert: the film of a digital negative, or a print from a film that was not inverted
+        const code = invert ? 255 - drawn : drawn;
         let y = toneY(code);
         const t = Math.min(1, (1 - code / 255) / 0.15);
         if (t > 0) {
@@ -111,6 +113,17 @@ describe('scan chart', () => {
     const tiff = encodeScanChartTiff();
     expect(tiff.length).toBe(35101056);
     expect(createHash('sha256').update(tiff).digest('hex')).toBe('29cb9babf980b660df58fbb51dc4a894e2426b35c125daec107f4db17cbec8e1');
+  });
+
+  it('downloads the inverted chart for digital negatives: the same file, every value v as 255 - v', () => {
+    const tiff = encodeScanChartTiff();
+    const inverted = encodeScanChartTiff(SCAN_CHART, { invert: true });
+    const dataAt = tiff.length - SCAN_CHART.width * SCAN_CHART.height * 3;
+    expect(inverted.length).toBe(tiff.length);
+    expect(inverted.subarray(0, dataAt)).toEqual(tiff.subarray(0, dataAt));
+    let mismatches = 0;
+    for (let i = dataAt; i < tiff.length; i += 1) if (inverted[i] !== 255 - tiff[i]) mismatches += 1;
+    expect(mismatches).toBe(0);
   });
 });
 
@@ -162,6 +175,13 @@ describe('readScanChart', () => {
     const cut = readScanChart(simulateScan({ angleDeg: 0, crop: 0.8 }));
     expect(cut.ok).toBe(false);
     expect(cut.reason).toMatch(/runs off/);
+
+    // Light rings on a dark ground: the film, or a print from a film that was not inverted.
+    const reversed = readScanChart(simulateScan({ invert: true, mirror: true }));
+    expect(reversed.ok).toBe(false);
+    expect(reversed.reversed).toBe(true);
+    expect(reversed.reason).toMatch(/This scan is reversed.*Download Inverted Chart/);
+    expect(blank.reversed).toBeUndefined();
   });
 });
 
