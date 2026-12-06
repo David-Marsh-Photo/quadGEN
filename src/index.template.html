@@ -87,8 +87,8 @@ Scope: This license applies to this HTML file (quadgen.html) only.
 <button class="text-sm bg-gray-100 hover:bg-gray-200 text-gray-800 rounded px-3 py-1 transition-colors ml-auto font-bold" id="optionsBtn" title="Application options">
                 ⚙️ Options
               </button>
-<button class="text-sm bg-emerald-600 hover:bg-emerald-700 text-white rounded px-3 py-1 transition-colors font-bold" id="channelBuilderBtn" title="Build multi-ink quad from L* measurements">
-                🔧 Channel Builder
+<button class="text-sm bg-gray-100 hover:bg-gray-200 text-gray-800 rounded px-3 py-1 transition-colors font-bold" id="channelBuilderBtn" title="Experimental: build a multi-ink .quad from L* measurements of each ink. A single-ink calibration does not need it.">
+                🔧 Channel Builder <span class="ml-1 rounded border border-current px-1 text-[10px] font-semibold uppercase tracking-wide opacity-70">Experimental</span>
               </button>
 <button class="text-sm bg-blue-600 hover:bg-blue-700 text-white rounded px-3 py-1 transition-colors font-bold" id="helpBtn" title="Help and quick start">
                 📖 Help
@@ -519,8 +519,8 @@ Scope: This license applies to this HTML file (quadgen.html) only.
         <button aria-label="Close Measure Chart" class="inline-flex h-11 w-11 items-center justify-center rounded text-2xl text-gray-500 hover:text-gray-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500" id="closeLstarModal" type="button"><span aria-hidden="true">&times;</span></button>
       </div>
       <div aria-label="How to measure the chart" class="flex gap-1 border-b border-gray-200" role="tablist">
-        <button aria-controls="lstarManualPanel" aria-selected="true" class="measure-tab px-4 py-2 text-sm font-semibold border-b-2 -mb-px" id="lstarTabManual" role="tab" type="button">Enter L*</button>
-        <button aria-controls="lstarScanPanel" aria-selected="false" class="measure-tab px-4 py-2 text-sm font-semibold border-b-2 -mb-px" id="lstarTabScan" role="tab" tabindex="-1" type="button">Scan Chart</button>
+        <button aria-controls="lstarManualPanel" aria-selected="true" class="measure-tab px-4 py-2 text-sm font-semibold border-b-2 -mb-px" id="lstarTabManual" role="tab" type="button"><svg aria-hidden="true" class="inline-block w-4 h-4 mr-1.5 -mt-0.5 align-middle" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24"><path d="M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4"/><path d="M2 6h4M2 10h4M2 14h4M2 18h4"/><path d="M21.378 5.626a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z"/></svg>Enter L*</button>
+        <button aria-controls="lstarScanPanel" aria-selected="false" class="measure-tab px-4 py-2 text-sm font-semibold border-b-2 -mb-px" id="lstarTabScan" role="tab" tabindex="-1" type="button"><svg aria-hidden="true" class="inline-block w-4 h-4 mr-1.5 -mt-0.5 align-middle" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24"><path d="M3 12 20 5"/><rect height="8" rx="2" width="20" x="2" y="12"/><path d="M6 16h7M17.5 16h.01"/></svg>Scan Chart</button>
       </div>
       <div class="hidden text-xs italic text-gray-700 mb-3 p-2 px-3 bg-gray-50 border border-gray-200 rounded">The L* component of the Lab color system represents perceived lightness, ranging from 0 (black) to 100 (white). Equal steps in L* correspond approximately to equal perceptual differences in light–dark appearance.</div>
       <div class="hidden mb-4 text-sm text-gray-600">
@@ -529,7 +529,6 @@ Scope: This license applies to this HTML file (quadgen.html) only.
           <li>If your chart uses even steps (0, 5, 10 … 100%), leave <span class="font-medium">Patch %</span> as-is.</li>
           <li>Edit <span class="font-medium">Patch %</span> for irregular spacing (more steps in the highlights / shadows).</li>
           <li>Target result is linear (L* 100 → 0) and linked to Patch %.</li>
-          <li>Inspired by & compatible with data from the <a href="https://clayharmonblog.com/wedgie.html" target="_blank" rel="noopener noreferrer" class="text-green-700 underline">Wedgie tool</a> by Clay Harmon.</li>
           <li>A good resource for target images is <a href="https://clayharmonblog.com/downloads" target="_blank" rel="noopener noreferrer" class="text-green-700 underline">clayharmonblog.com/downloads</a>.</li>
         </ul>
       </div>
@@ -552,7 +551,6 @@ Scope: This license applies to this HTML file (quadgen.html) only.
           <li>If your chart uses even steps (0, 5, 10 … 100%), leave <span class="font-medium">Patch %</span> as-is.</li>
           <li>Edit <span class="font-medium">Patch %</span> for irregular spacing (more steps in the highlights / shadows).</li>
           <li>Target result is linear (L* 100 → 0) and linked to Patch %.</li>
-          <li>Inspired by & compatible with data from the <a href="https://clayharmonblog.com/wedgie.html" target="_blank" rel="noopener noreferrer" class="text-green-700 underline">Wedgie tool</a> by Clay Harmon.</li>
           <li>A good resource for target images is <a href="https://clayharmonblog.com/downloads" target="_blank" rel="noopener noreferrer" class="text-green-700 underline">clayharmonblog.com/downloads</a>.</li>
         </ul>
       </div>
@@ -796,10 +794,11 @@ Scope: This license applies to this HTML file (quadgen.html) only.
     <!-- Header -->
     <div class="p-4 border-b border-gray-200 flex-shrink-0">
       <div class="flex justify-between items-center">
-        <h3 class="text-lg font-semibold" id="channelBuilderModalTitle">Channel Builder</h3>
+        <div class="flex items-center gap-1"><h3 class="text-lg font-semibold" id="channelBuilderModalTitle">Channel Builder</h3><span class="ml-1 rounded border border-current px-1 text-[10px] font-semibold uppercase tracking-wide opacity-70">Experimental</span></div>
         <button aria-label="Close Channel Builder" class="inline-flex h-11 w-11 items-center justify-center rounded text-2xl text-gray-500 hover:text-gray-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500" id="closeChannelBuilderModal" type="button"><span aria-hidden="true">&times;</span></button>
       </div>
-      <p class="text-sm text-gray-500 mt-1">Build multi-ink quad files by measuring secondary channel L* contributions</p>
+      <p class="text-sm text-gray-500 mt-1">Build multi-ink quad files by measuring secondary channel L* contributions.</p>
+      <p class="text-sm text-amber-700 mt-1">Experimental, and only for curves that use more than one ink. A single-ink calibration does not need it: close this and use Global Correction.</p>
     </div>
     <!-- Tabs -->
     <div class="border-b border-gray-200 flex-shrink-0 px-4">

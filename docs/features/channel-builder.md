@@ -1,6 +1,6 @@
 # Channel Builder
 
-Status: shipped
+Status: shipped, labelled **Experimental** in the app. Only for curves that use more than one ink; a single-ink calibration does not need it. Its header button is styled like Options rather than as a primary action.
 
 The Channel Builder creates secondary-channel curves from measured L* ramps and reduces the reference K curve where those channels provide coverage. It is a four-step tool: Reference K, Add Channels, Preview, and Apply.
 

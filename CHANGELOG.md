@@ -6,17 +6,29 @@ This changelog follows a concise, user-facing format. Engineering details live i
 
 ## [Unreleased]
 ### Added
-- Scan Chart: Measure flare with an instrument (under Advanced). Click 3 to 5 patches you have read with an instrument and type each reading; quadGEN works out the scanner's flare, shows how far each reading is off with it, and offers to use it. It allows for the scanner and the instrument seeing paper white differently, which does not change a correction.
+- _Nothing yet._
 
 ### Changed
-- Scan Chart: on wide screens the column beside the scan scrolls on its own, so the scan stays in place while you click patches.
-- Scan Chart no longer reads as photogravure-only: the how-to covers digital negatives (invert the chart, contact-print it, scan the finished print), and plate wording is now general (**Show unevenness**, the summary's **Evenness** row, the Print unevenness glossary entry).
+- _Nothing yet._
 
 ### Fixed
 - _Nothing yet._
 
 ### Removed
 - _Nothing yet._
+
+### Docs
+- _Nothing yet._
+
+## [6.1.0] — 2026-12-05
+### Added
+- Scan Chart: Measure flare with an instrument (under Advanced). Click 3 to 5 patches you have read with an instrument and type each reading; quadGEN works out the scanner's flare, shows how far each reading is off with it, and offers to use it. It allows for the scanner and the instrument seeing paper white differently, which does not change a correction.
+
+### Changed
+- Scan Chart: on wide screens the column beside the scan scrolls on its own, so the scan stays in place while you click patches.
+- Channel Builder is labelled **Experimental** and its header button is no longer bright green, and the dialog says a single-ink calibration does not need it.
+- Scan Chart no longer reads as photogravure-only: the how-to covers digital negatives (invert the chart, contact-print it, scan the finished print), and plate wording is now general (**Show unevenness**, the summary's **Evenness** row, the Print unevenness glossary entry).
+- Measure Chart's tabs have icons (a notepad and pencil for Enter L*, a scanner for Scan Chart), and Enter L* no longer mentions the Wedgie tool.
 
 ### Docs
 - Glossary: Scanner flare explains how to measure it with an instrument.
