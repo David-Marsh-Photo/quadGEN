@@ -8,15 +8,39 @@ export const VERSION_HISTORY = {
     date: '—',
     title: '',
     sections: {
-      ADDED: [
-        'Scan Chart: Measure flare with an instrument also reads a step wedge or gray scale scanned beside the print. Click a spot off the chart and type its L*, so an instrument too large for the chart\'s 6.8 mm patches can still measure flare, and a gray scale\'s published values can stand in for an instrument.'
-      ],
+      ADDED: [],
       CHANGED: [],
       FIXED: [],
       REMOVED: [],
       DOCS: []
     },
     aboutDialog: []
+  },
+  '6.2.0': {
+    date: '2026-12-06',
+    title: 'Scanner flare from a step wedge or gray scale',
+    sections: {
+      ADDED: [
+        'Scan Chart: Measure flare with an instrument also reads a step wedge or gray scale scanned beside the print. Click a spot off the chart and type its L*, so an instrument too large for the chart\'s 6.8 mm patches can still measure flare, and a gray scale\'s published values can stand in for an instrument.'
+      ],
+      CHANGED: [],
+      FIXED: [],
+      REMOVED: [],
+      DOCS: [
+        'Help: the log-density toggle is in the Global Correction panel; the Glossary and ReadMe had placed it in Options and the Manual L* window.',
+        'Help: the Workflow\'s scan steps now cover scanner flare, including measuring it on a step wedge or gray scale beside the print, and the ReadMe\'s Scan Chart entry mentions it.'
+      ]
+    },
+    aboutDialog: [
+      {
+        label: 'Flare from a step wedge or gray scale',
+        desc: 'If your instrument cannot fit inside the chart\'s patches, scan a wedge or gray scale beside the print and click its steps (Scan Chart → Advanced → Measure flare).'
+      },
+      {
+        label: 'Scanner flare in the Workflow',
+        desc: 'Help → Workflow\'s scan steps now cover setting and measuring scanner flare.'
+      }
+    ]
   },
   '6.1.0': {
     date: '2026-12-05',

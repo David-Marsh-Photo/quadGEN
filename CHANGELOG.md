@@ -6,7 +6,7 @@ This changelog follows a concise, user-facing format. Engineering details live i
 
 ## [Unreleased]
 ### Added
-- Scan Chart: Measure flare with an instrument also reads a step wedge or gray scale scanned beside the print. Click a spot off the chart and type its L*, so an instrument too large for the chart's 6.8 mm patches can still measure flare, and a gray scale's published values can stand in for an instrument.
+- _Nothing yet._
 
 ### Changed
 - _Nothing yet._
@@ -16,6 +16,13 @@ This changelog follows a concise, user-facing format. Engineering details live i
 
 ### Removed
 - _Nothing yet._
+
+### Docs
+- _Nothing yet._
+
+## [6.2.0] — 2026-12-06
+### Added
+- Scan Chart: Measure flare with an instrument also reads a step wedge or gray scale scanned beside the print. Click a spot off the chart and type its L*, so an instrument too large for the chart's 6.8 mm patches can still measure flare, and a gray scale's published values can stand in for an instrument.
 
 ### Docs
 - Help: the log-density toggle is in the Global Correction panel; the Glossary and ReadMe had placed it in Options and the Manual L* window.
