@@ -2013,7 +2013,7 @@ Scope: This license applies to this HTML file (quadgen.html) only.</div>
         <li>Inputs: <code>.quad</code>, LAB <code>.txt</code>, LUT <code>.cube</code>, <code>.acv</code>, Manual L*, flatbed scans of the quadGEN scan chart.</li>
         <li><strong>Scan Chart</strong> (Global Correction → Measure Chart): download quadGEN's 40-step chart, print it, and build the correction from a flatbed scan with no measuring device. Every step is printed six times across the chart, so unevenness across a plate or print is fitted out. Scans of several prints made with the same <code>.quad</code> are combined, and a print that does not match the others is flagged.</li>
         <li>Apply intent remaps directly to a loaded <code>.quad</code> via “Apply to Loaded Curve”.</li>
-        <li>⚙️ Options panel centralizes app-wide preferences (e.g., log-density normalization) without cluttering workflow panels.</li>
+        <li>⚙️ Options panel centralizes app-wide preferences (e.g., spot markers, curve point dragging, reference curves) without cluttering workflow panels.</li>
         <li>Correction overlay toggle draws a dashed red global target plus the purple linear baseline for identity checks. The light-blocking overlay shows a solid purple curve (with dashed reference when a comparison <code>.quad</code> is loaded), and the cumulative ink-load overlay sums every enabled channel with dashed/solid segments that flip to red once totals clear your warning threshold.</li>
         <li>Measurement spot markers (⚙️ Options) line badges along a 70 % rail anchored to the unzoomed chart, showing green checks for LAB readings within ±1 % and colored arrows (red up for darken, blue down for lighten) with faint dots at the measured Y position—even after zooming. Hover any badge to see the exact delta.</li>
         <li>Bell-classified channels display a <strong>Bell Apex Shift</strong> card inside the Edit Curve panel (only when Edit Mode is on) with ± buttons (Shift-click for larger hops) and a numeric field so you can re-center highlight-heavy curves—Smart point ordinals stay put while their X positions drift.</li>
@@ -2241,7 +2241,7 @@ export function getHelpGlossaryHTML(){
         <dd>The former built-in assistant. It is currently shelved and is not included in this build; core editing and export features remain available offline.</dd>
 
         <dt>Log-density linearization</dt>
-        <dd>Optional normalization mode that converts measured L* to optical density (−log<sub>10</sub>(Y)) before building the correction curve. Recommended for digital negatives and other through-light workflows where equal density steps translate to equal exposure. Enable it from the Options panel’s “Use log-density for LAB / Manual measurements” toggle (also available inside the Manual L* modal).</dd>
+        <dd>Optional normalization mode that converts measured L* to optical density (−log<sub>10</sub>(Y)) before building the correction curve. Recommended for digital negatives and other through-light workflows where equal density steps translate to equal exposure. Turn it on with the “Use log-density for LAB / Manual” toggle in the Global Correction panel; it applies to loaded LAB and CGATS files and to Measure Chart readings.</dd>
 
         <dt>Linearization</dt>
         <dd>Process of adjusting printer output so that equal input steps (e.g., 0–100%) produce consistent tonal changes. quadGEN supports two normalizations: perceptual L* (default for direct prints) and log-density (optical) for through-light workflows. Both ingest measured L*, compare to the target curve, and generate a correction LUT that enforces a near-linear relationship between input values and visual tone.</dd>
@@ -2262,7 +2262,7 @@ export function getHelpGlossaryHTML(){
         <dd>How quadGEN turns LAB and manual L* readings into a smooth response before inverting it. Repeated patches are averaged, the reading noise is estimated (from the repeats, or from how each reading departs from close neighbours; sparse targets use a small default), and the response is the straightest curve that never gets lighter as ink increases and stays within 1.5× that noise of every reading. Real shape such as a sharp highlight shoulder is kept; wiggles smaller than the noise are ironed out. The LAB smoothing slider widens the band up to 4×.</dd>
 
         <dt>Options panel</dt>
-        <dd>The ⚙️ Options modal opened from the toolbar beside Help. Centralizes quadGEN-wide preferences—including the log-density normalization toggle—so feature panels stay focused on their workflows.</dd>
+        <dd>The ⚙️ Options modal opened from the toolbar beside Help. Centralizes quadGEN-wide preferences (spot markers, curve point dragging, reference curves) so feature panels stay focused on their workflows.</dd>
 
         <dt>Reference curve</dt>
         <dd>A fully linearized <code>.quad</code> kept as the authoritative baseline for a printer/process. Branch contrast variants from this reference (Apply Intent or upstream edits) while preserving the trusted linear response.</dd>

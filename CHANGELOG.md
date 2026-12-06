@@ -18,7 +18,7 @@ This changelog follows a concise, user-facing format. Engineering details live i
 - _Nothing yet._
 
 ### Docs
-- _Nothing yet._
+- Help: the log-density toggle is in the Global Correction panel; the Glossary and ReadMe had placed it in Options and the Manual L* window.
 
 ## [6.1.0] — 2026-12-05
 ### Added
