@@ -190,3 +190,67 @@ test('Scan Chart works out the scanner flare from instrument readings', async ({
   await expect(page.locator('#scanChartFlareFit')).toContainText('In use.');
   await expect(page.locator('#scanChartFlareUse')).toBeHidden();
 });
+
+test('Scan Chart works out the flare from a gray wedge scanned beside the print', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto(indexUrl);
+  await page.waitForFunction(() => typeof (window as any).buildFile === 'function');
+
+  // The plate scan with a five-step gray wedge (sRGB grays, 0.6 in steps) laid beside it.
+  const grays = [235, 130, 80, 58, 45];
+  const wedge = await page.evaluate(async ({ png, grays }) => {
+    const img = new Image();
+    img.src = `data:image/png;base64,${png}`;
+    await img.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = img.width + 140;
+    canvas.height = img.height;
+    const ctx = canvas.getContext('2d')!;
+    ctx.fillStyle = 'rgb(248, 244, 232)';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(img, 0, 0);
+    const steps = grays.map((v, i) => {
+      ctx.fillStyle = `rgb(${v}, ${v}, ${v})`;
+      ctx.fillRect(img.width + 40, 100 + i * 80, 60, 60);
+      return { x: img.width + 70, y: 130 + i * 80 };
+    });
+    return { url: canvas.toDataURL('image/png'), width: canvas.width, steps };
+  }, { png: readFileSync(scanPath).toString('base64'), grays });
+
+  await openGlobalCorrectionTab(page);
+  await page.click('#manualLstarBtn');
+  await page.locator('#lstarTabManual').focus();
+  await page.keyboard.press('ArrowRight');
+  await page.setInputFiles('#scanChartFile', {
+    name: 'plate with wedge.png', mimeType: 'image/png', buffer: Buffer.from(wedge.url.split(',')[1], 'base64')
+  });
+  await expect(page.locator('#scanChartStatus')).toContainText('40 steps from 252 patches');
+  const paperL = Number(/Paper, black\s*L\* ([\d.]+)/.exec((await page.locator('#scanChartSummary').textContent()) || '')?.[1]);
+  await page.getByText('Advanced', { exact: true }).click();
+  await page.getByText('Measure flare with an instrument').click();
+  await expect(page.locator('#scanChartHover')).toHaveText('Click each patch or spot you measured with the instrument.');
+
+  const lOf = (Y: number) => (Y > 0.008856 ? 116 * Math.cbrt(Y) - 16 : 903.3 * Y);
+  const yOf = (L: number) => (L > 8 ? ((L + 16) / 116) ** 3 : L / 903.3);
+  const srgbY = (v: number) => ((v / 255) <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4);
+  // An instrument that sees 1.5% less flare light and a slightly dimmer white than the scanner.
+  const instrumentL = (scanL: number) => lOf(0.97 * (yOf(scanL) - 0.015 * yOf(paperL)));
+  for (const [i, step] of wedge.steps.entries()) {
+    const box = (await page.locator('#scanChartCanvas').boundingBox())!;
+    const k = box.width / wedge.width;
+    await page.mouse.move(box.x + step.x * k, box.y + step.y * k);
+    const scanL = lOf(srgbY(grays[i]));
+    const shown = Number(/^Off the chart · L\* ([\d.]+) · click to add/.exec((await page.locator('#scanChartHover').textContent()) || '')?.[1]);
+    expect(Math.abs(shown - scanL)).toBeLessThan(0.06);
+    await page.mouse.click(box.x + step.x * k, box.y + step.y * k);
+    await expect(page.locator('#scanChartFlareReadings li')).toHaveCount(i + 1);
+    await expect(page.locator('#scanChartFlareReadings li').nth(i)).toContainText(`Spot ${i + 1} · scan`);
+    await page.locator('#scanChartFlareReadings input').nth(i).fill(instrumentL(scanL).toFixed(2));
+  }
+  // A second click on a spot already read adds nothing.
+  const box = (await page.locator('#scanChartCanvas').boundingBox())!;
+  const k = box.width / wedge.width;
+  await page.mouse.click(box.x + (wedge.steps[2].x + 2) * k, box.y + wedge.steps[2].y * k);
+  await expect(page.locator('#scanChartFlareReadings li')).toHaveCount(grays.length);
+  await expect(page.locator('#scanChartFlareFit')).toContainText('Flare 1.5%. With it the scan matches your readings to 0.0 L*');
+});

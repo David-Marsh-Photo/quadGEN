@@ -2,7 +2,7 @@
 // quadGEN scan chart, one per print, show what was read, and hand every
 // print's 40 step readings to the same correction path as manual L* entry.
 
-import { readScanChart, rgbaToLuminance } from '../scan/scan-chart-reader.js';
+import { readScanChart, readSpot, rgbaToLuminance } from '../scan/scan-chart-reader.js';
 import { combineScanReadings, SUSPECT_RMS_LSTAR } from '../scan/scan-chart-combine.js';
 import { fitScannerFlare } from '../scan/scan-flare-fit.js';
 import { SCAN_CHART, SCAN_CHART_FILENAME, encodeScanChartTiff } from '../scan/scan-chart.js';
@@ -13,6 +13,8 @@ const MAX_FLARE_PERCENT = 10;
 // A fitted flare that leaves a reading further off than this (L*) is probably a misread patch.
 const MISREAD_LSTAR = 1.5;
 const MAX_PIXELS = 80e6;
+// How far (in sampling radii) a spot read off the chart must be from the nearest patch's centre.
+const SPOT_CLEARANCE = 3;
 const MARK_RADIUS_IN = SCAN_CHART.markRadii[0] / SCAN_CHART.dpi;
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const COLORS = {
@@ -37,12 +39,15 @@ let selectedId = null;
 let nextId = 1;
 let busy = false;
 let hover = null;
+// While measuring flare, the spot under the pointer when it is off the chart: { spot: true, x, y, r, L, clippedFraction }.
+let hoverSpot = null;
 let viewScale = 0;
 // After the list is rebuilt, keep keyboard focus in place: 'selected' row or the Add Scans button.
 let focusAfterRender = null;
 let notifyChange = () => {};
 // Instrument readings for working out the flare, each tied to one patch of one scan:
-// { id, scanId, scanName, patchIndex, input, zone, scanL (before flare), paperY, instrumentL }.
+// { id, scanId, scanName, patchIndex, input, zone, scanL (before flare), paperY, instrumentL },
+// or to a spot off the chart, with spot: { x, y, r, number } in place of patchIndex, input and zone.
 let flareReadings = [];
 let nextReadingId = 1;
 let suggestedFlare = null;
@@ -122,6 +127,7 @@ async function openScan(file) {
   scans.push(entry);
   selectedId = entry.id;
   hover = null;
+  hoverSpot = null;
 }
 
 async function addScanFiles(files) {
@@ -152,6 +158,7 @@ function rereadAll() {
     if (s.bitmap) s.result = readBitmap(s.bitmap);
   });
   hover = null;
+  hoverSpot = null;
   render();
   notifyChange();
 }
@@ -163,6 +170,7 @@ function removeScan(id) {
   scans.splice(index, 1);
   if (selectedId === id) selectedId = scans[Math.min(index, scans.length - 1)]?.id ?? null;
   hover = null;
+  hoverSpot = null;
   focusAfterRender = scans.length ? 'selected' : 'open';
   render();
   notifyChange();
@@ -174,6 +182,7 @@ function removeAllScans() {
   scans = [];
   selectedId = null;
   hover = null;
+  hoverSpot = null;
   focusAfterRender = 'open';
   render();
   notifyChange();
@@ -183,6 +192,7 @@ function selectScan(id) {
   if (id === selectedId) return;
   selectedId = id;
   hover = null;
+  hoverSpot = null;
   focusAfterRender = 'selected';
   render();
 }
@@ -247,13 +257,39 @@ function draw() {
 
   if (measuring()) {
     for (const reading of flareReadings.filter((f) => f.scanId === scan.id)) {
-      const p = r.patches[reading.patchIndex];
+      const p = reading.spot || r.patches[reading.patchIndex];
       if (!p) continue;
       ctx.lineWidth = 3 * px;
       ctx.strokeStyle = COLORS.measured;
       circle(p.x, p.y, p.r + 6 * px);
       ctx.stroke();
+      if (reading.spot) {
+        ctx.font = `bold ${13 * px}px sans-serif`;
+        ctx.textBaseline = 'middle';
+        ctx.lineWidth = 3 * px;
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.95)';
+        ctx.fillStyle = COLORS.measured;
+        const label = String(reading.spot.number);
+        // Beside the ring, on whichever side keeps the number on the scan.
+        const right = p.x + p.r + 10 * px + ctx.measureText(label).width < bitmap.width;
+        ctx.textAlign = right ? 'left' : 'right';
+        const lx = right ? p.x + p.r + 10 * px : p.x - p.r - 10 * px;
+        ctx.strokeText(label, lx, p.y);
+        ctx.fillText(label, lx, p.y);
+        ctx.textAlign = 'left';
+      }
     }
+  }
+
+  if (hoverSpot) {
+    ctx.lineWidth = 4 * px;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.95)';
+    circle(hoverSpot.x, hoverSpot.y, hoverSpot.r);
+    ctx.stroke();
+    ctx.lineWidth = 2 * px;
+    ctx.strokeStyle = '#111827';
+    circle(hoverSpot.x, hoverSpot.y, hoverSpot.r);
+    ctx.stroke();
   }
 
   if (hover) {
@@ -454,8 +490,15 @@ function showHoverText() {
   if (!el.hover) return;
   const p = hover;
   const r = selectedScan()?.result;
+  if (hoverSpot && r) {
+    const parts = ['Off the chart', `L* ${hoverSpot.L.toFixed(1)}`];
+    if (hoverSpot.clippedFraction > 0.01) parts.push('highlights clipped');
+    parts.push(findReading(selectedId, hoverSpot) ? 'reading added' : 'click to add your reading');
+    el.hover.textContent = parts.join(' · ');
+    return;
+  }
   if (!p || !r) {
-    el.hover.textContent = measuring() ? 'Click each patch you measured with the instrument.' : 'Point at a patch to see its reading.';
+    el.hover.textContent = measuring() ? 'Click each patch or spot you measured with the instrument.' : 'Point at a patch to see its reading.';
     return;
   }
   const parts = [`${p.input.toFixed(1)}%`, `zone ${p.zone}`, `this copy L* ${p.L.toFixed(1)}`];
@@ -466,9 +509,7 @@ function showHoverText() {
   }
   if (p.clippedFraction > 0.01) parts.push('highlights clipped');
   if (measuring() && r.ok) {
-    const index = r.patches.indexOf(p);
-    const added = flareReadings.some((f) => f.scanId === selectedId && f.patchIndex === index);
-    parts.push(added ? 'reading added' : 'click to add your reading');
+    parts.push(findReading(selectedId, p) ? 'reading added' : 'click to add your reading');
   }
   el.hover.textContent = parts.join(' · ');
 }
@@ -480,17 +521,44 @@ function measuring() {
   return !!el.flareMeasure?.open && (!outer || outer.open);
 }
 
-function addFlareReading(patch) {
+// The reading already taken of this patch, or of a spot within a sampling radius of this one.
+function findReading(scanId, target) {
+  const r = scans.find((s) => s.id === scanId)?.result;
+  return flareReadings.find((f) => f.scanId === scanId && (target.spot
+    ? f.spot && Math.hypot(f.spot.x - target.x, f.spot.y - target.y) < target.r
+    : !f.spot && r?.patches[f.patchIndex] === target));
+}
+
+// A spot off the chart, such as a step of a step wedge or gray scale scanned beside the print, read
+// as a chart patch is. Only the few pixels around it are drawn, so this is quick enough for hovering.
+function readSpotAt(scan, x, y) {
+  const r = scan.result.patches[0].r;
+  const x0 = Math.floor(x - r) - 1;
+  const y0 = Math.floor(y - r) - 1;
+  const size = Math.ceil(2 * r) + 3;
+  if (x0 < 0 || y0 < 0 || x0 + size > scan.bitmap.width || y0 + size > scan.bitmap.height) return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  if (!ctx) return null;
+  ctx.drawImage(scan.bitmap, x0, y0, size, size, 0, 0, size, size);
+  const spot = readSpot(rgbaToLuminance(ctx.getImageData(0, 0, size, size).data, size, size), x - x0, y - y0, r);
+  return spot && { spot: true, x, y, r, ...spot };
+}
+
+function addFlareReading(target) {
   const scan = selectedScan();
   const r = scan?.result;
-  const patchIndex = r?.ok ? r.patches.indexOf(patch) : -1;
-  if (patchIndex < 0) return;
-  let reading = flareReadings.find((f) => f.scanId === scan.id && f.patchIndex === patchIndex);
+  const patchIndex = r?.ok && !target.spot ? r.patches.indexOf(target) : -1;
+  if (!r?.ok || (!target.spot && patchIndex < 0)) return;
+  let reading = findReading(scan.id, target);
   if (!reading) {
-    reading = {
-      id: nextReadingId++, scanId: scan.id, scanName: scan.name, patchIndex,
-      input: patch.input, zone: patch.zone, scanL: patch.L, paperY: r.paperY, instrumentL: NaN
-    };
+    const common = { id: nextReadingId++, scanId: scan.id, scanName: scan.name, scanL: target.L, paperY: r.paperY, instrumentL: NaN };
+    const number = 1 + Math.max(0, ...flareReadings.filter((f) => f.scanId === scan.id && f.spot).map((f) => f.spot.number));
+    reading = target.spot
+      ? { ...common, spot: { x: target.x, y: target.y, r: target.r, number } }
+      : { ...common, patchIndex, input: target.input, zone: target.zone };
     flareReadings.push(reading);
     renderFlareReadings();
     draw();
@@ -513,8 +581,10 @@ function renderFlareReadings() {
     li.className = 'flex items-center gap-2';
     const label = document.createElement('span');
     label.className = 'flex-1 min-w-0';
-    label.textContent = `${percent(f.input)} · scan ${f.scanL.toFixed(1)}${several ? ` · ${f.scanName}` : ''}`;
-    label.title = `${percent(f.input)} patch in zone ${f.zone}: the scan reads it as L* ${f.scanL.toFixed(1)}, before flare`;
+    const name = f.spot ? `Spot ${f.spot.number}` : percent(f.input);
+    const what = f.spot ? `spot ${f.spot.number}` : `the ${percent(f.input)} patch in zone ${f.zone}`;
+    label.textContent = `${name} · scan ${f.scanL.toFixed(1)}${several ? ` · ${f.scanName}` : ''}`;
+    label.title = `${f.spot ? `Spot ${f.spot.number}, off the chart` : `${percent(f.input)} patch in zone ${f.zone}`}: the scan reads it as L* ${f.scanL.toFixed(1)}, before flare`;
     const input = document.createElement('input');
     input.type = 'number';
     input.min = '0';
@@ -522,7 +592,7 @@ function renderFlareReadings() {
     input.step = '0.1';
     input.className = 'w-16 px-1 py-0.5 border border-gray-300 rounded';
     input.dataset.readingId = String(f.id);
-    input.setAttribute('aria-label', `Instrument L* for the ${percent(f.input)} patch in zone ${f.zone}`);
+    input.setAttribute('aria-label', `Instrument L* for ${what}`);
     if (Number.isFinite(f.instrumentL)) input.value = String(f.instrumentL);
     const error = document.createElement('span');
     error.className = 'w-14 text-right text-gray-500';
@@ -531,7 +601,7 @@ function renderFlareReadings() {
     remove.type = 'button';
     remove.className = 'px-1 text-gray-500 hover:text-red-600';
     remove.dataset.removeReading = String(f.id);
-    remove.setAttribute('aria-label', `Remove the ${percent(f.input)} patch in zone ${f.zone}`);
+    remove.setAttribute('aria-label', `Remove ${what}`);
     remove.textContent = '×';
     li.append(label, input, error, remove);
     return li;
@@ -582,6 +652,7 @@ function updateFlareFit() {
 
 function onMeasureToggle() {
   el.canvas.style.cursor = measuring() ? 'crosshair' : '';
+  hoverSpot = null;
   draw();
   showHoverText();
 }
@@ -599,8 +670,12 @@ function handleHover(event) {
     if (d < bestD) { bestD = d; best = p; }
   }
   const hit = best && bestD <= best.r * 1.6 ? best : null;
-  if (hit !== hover) {
+  // A spot must be clear of the chart: a patch's corner is about 2.4 sampling radii from its centre.
+  const scan = selectedScan();
+  const spot = best && bestD > best.r * SPOT_CLEARANCE && measuring() && r.ok && scan.bitmap ? readSpotAt(scan, x, y) : null;
+  if (hit !== hover || spot || hoverSpot) {
     hover = hit;
+    hoverSpot = spot;
     draw();
     showHoverText();
   }
@@ -775,13 +850,14 @@ export function initializeScanChartPanel({ onResultChange } = {}) {
     showHoverText();
   });
   el.canvas.addEventListener('click', () => {
-    if (measuring() && hover) addFlareReading(hover);
+    if (measuring() && (hover || hoverSpot)) addFlareReading(hover || hoverSpot);
   });
   el.showPlate.addEventListener('change', draw);
   el.canvas.addEventListener('mousemove', handleHover);
   el.canvas.addEventListener('mouseleave', () => {
-    if (!hover) return;
+    if (!hover && !hoverSpot) return;
     hover = null;
+    hoverSpot = null;
     draw();
     showHoverText();
   });

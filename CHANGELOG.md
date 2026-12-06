@@ -6,7 +6,7 @@ This changelog follows a concise, user-facing format. Engineering details live i
 
 ## [Unreleased]
 ### Added
-- _Nothing yet._
+- Scan Chart: Measure flare with an instrument also reads a step wedge or gray scale scanned beside the print. Click a spot off the chart and type its L*, so an instrument too large for the chart's 6.8 mm patches can still measure flare, and a gray scale's published values can stand in for an instrument.
 
 ### Changed
 - _Nothing yet._

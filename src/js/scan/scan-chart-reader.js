@@ -389,6 +389,16 @@ function sampleDisc(Y, clipped, width, height, cx, cy, r) {
   return { Y: sum / n, clippedFraction: clip / z.length };
 }
 
+/**
+ * The scan's own L* (before flare) of a disc anywhere in a luminance image, read as a chart patch is:
+ * for a reference, such as a step wedge or gray scale, scanned beside the print.
+ * @returns {{L: number, clippedFraction: number} | null} null when the disc runs off the image
+ */
+export function readSpot(image, x, y, r) {
+  const s = sampleDisc(image.Y, image.clipped, image.width, image.height, x, y, r);
+  return s && { L: lstarFromY(s.Y), clippedFraction: s.clippedFraction };
+}
+
 function nearestY(Y, width, height, x, y) {
   const xi = Math.round(x);
   const yi = Math.round(y);

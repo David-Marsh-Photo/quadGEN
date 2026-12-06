@@ -8,7 +8,9 @@ export const VERSION_HISTORY = {
     date: '—',
     title: '',
     sections: {
-      ADDED: [],
+      ADDED: [
+        'Scan Chart: Measure flare with an instrument also reads a step wedge or gray scale scanned beside the print. Click a spot off the chart and type its L*, so an instrument too large for the chart\'s 6.8 mm patches can still measure flare, and a gray scale\'s published values can stand in for an instrument.'
+      ],
       CHANGED: [],
       FIXED: [],
       REMOVED: [],
@@ -2289,7 +2291,7 @@ export function getHelpGlossaryHTML(){
         <dd>quadGEN's printable calibration chart (Measure Chart → Scan Chart → Download Chart): 40 steps from 0 to 100% input, closer together near paper white and black, each printed six times in scattered places, with ten ring marks that let quadGEN find the chart in a flatbed scan at any size or rotation. It is an uncompressed RGB TIFF, 3.7 × 6.1 in at 720 dpi. Print it with no color management through the <code>.quad</code> you are correcting, then add the scan in the Scan Chart tab.</dd>
 
         <dt>Scanner flare</dt>
-        <dd>Stray light inside a flatbed scanner that makes dark patches read lighter than they printed. The Scanner flare field in Scan Chart (under Advanced) removes it as a percent of paper white and is remembered in the browser. Leave it at 0 unless you know your scanner's value. With an instrument you can measure it: open Measure flare with an instrument, click 3 to 5 patches you have read (the paper step, the darkest step and a few dark grays) and type each reading; quadGEN works out the flare and offers to use it. The Epson Expression 11000XL measured about 1.5–1.7%.</dd>
+        <dd>Stray light inside a flatbed scanner that makes dark patches read lighter than they printed. The Scanner flare field in Scan Chart (under Advanced) removes it as a percent of paper white and is remembered in the browser. Leave it at 0 unless you know your scanner's value. With an instrument you can measure it: open Measure flare with an instrument, click 3 to 5 patches you have read (the paper step, the darkest step and a few dark grays) and type each reading; quadGEN works out the flare and offers to use it. If your instrument cannot fit inside the chart's 6.8 mm patches, lay a step wedge or gray scale with larger steps beside the print, scan both together and click its steps instead. A wedge printed through your process on the same paper works best; a gray scale's published values can stand in for an instrument. The Epson Expression 11000XL measured about 1.5–1.7%.</dd>
 
         <dt>Snapshot pair</dt>
         <dd>Undo entry created from a “Before:”/“After:” capture. quadGEN automatically rewinds to the matching “Before:” snapshot, then stores both states together so redo replays the pair in the correct order.</dd>
